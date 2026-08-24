@@ -8,15 +8,22 @@ Este guia foi feito para te levar à fluência neste projeto Rust com gRPC e Roc
 - Para cada tópico: 1) leia os conceitos, 2) confira os arquivos apontados no projeto, 3) execute exercícios curtos, e 4) consulte as referências rápidas.
 - Você já domina C# e C, então trago analogias diretas para acelerar seu entendimento.
 
-Arquivos do projeto citados como referência:
-- `src/main.rs` (fluxo de boot)
-- `src/config/settings.rs` (config)
-- `src/domain/*.rs` (entidades e regras)
-- `src/application/services/*.rs` (serviços de aplicação/validação)
-- `src/infrastructure/grpc/*.rs` e `proto/blockchain.proto` (gRPC)
-- `src/infrastructure/persistence/*.rs` (RocksDB)
-- `src/bin/http_proxy.rs` (proxy HTTP para Postman/curl)
-- `tests/integration_tests.rs` e testes nos módulos
+Arquivos do projeto citados como referência (todos sob `code/`, que é o único membro do workspace):
+- [code/src/main.rs](../code/src/main.rs) (fluxo de boot)
+- [code/src/config/settings.rs](../code/src/config/settings.rs) (config)
+- [code/src/domain/](../code/src/domain/) (entidades e regras)
+- [code/src/application/services/](../code/src/application/services/) (serviços de aplicação/validação)
+- [code/src/infrastructure/grpc/](../code/src/infrastructure/grpc/) e [code/proto/blockchain.proto](../code/proto/blockchain.proto) (gRPC)
+- [code/src/infrastructure/persistence/](../code/src/infrastructure/persistence/) (RocksDB)
+- [code/tests/test_graph_creation.rs](../code/tests/test_graph_creation.rs) e os testes inline nos módulos
+
+> **Rode todo comando `cargo` a partir da raiz do repositório**, nunca de dentro de `code/`:
+> `config.json` e `./data/blockchain` são resolvidos relativos ao diretório de trabalho.
+>
+> E use sempre `--bin blockchain-grpc` ao compilar/rodar o servidor. O
+> [code/Cargo.toml](../code/Cargo.toml) ainda declara um `[[bin]] http_proxy` cujo arquivo-fonte não
+> existe mais, então um `cargo build` sem `--bin` aborta com erro de resolução de target. `cargo test`
+> não é afetado (aquele bloco tem `test = false`).
 
 
 ## 1) Propriedade, Empréstimo e Lifetimes (ownership/borrowing/lifetimes)
@@ -28,9 +35,9 @@ O que é e por que importa: Em Rust, não há GC (como no C#). Em vez disso, o c
 - Lifetimes: Anotações que garantem que referências nunca apontem para dados inválidos (normalmente inferidas pelo compilador).
 
 Onde ver no projeto:
-- `src/main.rs`: uso de `Arc<T>` para compartilhar instâncias entre tasks sem copiar dados.
-- `src/infrastructure/persistence/repository.rs`: referências e retornos por valor/clone onde apropriado.
-- `src/domain/*`: APIs que evitam cópias desnecessárias e usam referências de forma explícita.
+- `code/src/main.rs`: uso de `Arc<T>` para compartilhar instâncias entre tasks sem copiar dados.
+- `code/src/infrastructure/persistence/repository.rs`: referências e retornos por valor/clone onde apropriado.
+- `code/src/domain/*`: APIs que evitam cópias desnecessárias e usam referências de forma explícita.
 
 Comparando com C# e C:
 - C#: O GC cuida de liberar memória; em Rust, o dono libera ao sair do escopo (RAII).
@@ -56,8 +63,8 @@ O que é: Traits definem comportamentos (como interfaces em C#), mas são resolv
 - Genéricos com `impl<T: Trait>` são otimizados em compile-time (sem overhead de vtable). `Box<dyn Trait>` usa dispatch dinâmico similar à interface em C#.
 
 Onde ver no projeto:
-- `src/domain/traits.rs`: contratos de repositório e validação.
-- `src/application/services/validation_service.rs`: estratégias de validação (Strategy Pattern) como traits concretas.
+- `code/src/domain/traits.rs`: contratos de repositório e validação.
+- `code/src/application/services/validation_service.rs`: estratégias de validação (Strategy Pattern) como traits concretas.
 
 Comparando com C# e C:
 - C#: `interface IFoo { ... }` ≈ `trait Foo { ... }`. `Trait + Generics` ≈ interfaces genéricas com JIT; em Rust é AOT e monomorfizado.
@@ -81,7 +88,7 @@ O que é: Em vez de exceptions, Rust usa `Result<T, E>`. Você lida com erros ex
 - `?` propaga o erro. `thiserror` facilita criar tipos de erro; `anyhow` é ótimo para bordas e binários (erros dinâmicos com contextos).
 
 Onde ver no projeto:
-- `src/main.rs` retorna `Result<(), Box<dyn Error>>` e usa `?` em todo o fluxo.
+- `code/src/main.rs` retorna `Result<(), Box<dyn Error>>` e usa `?` em todo o fluxo.
 - Repositório e serviços retornam `Result` para operações I/O e de domínio.
 
 Comparando com C# e C:
@@ -107,15 +114,15 @@ O que é: O sistema de módulos controla namespaces e visibilidade (`pub`).
 - Re-export com `pub use` simplifica caminhos. Integração gRPC usa `tonic::include_proto!` re-exportado.
 
 Onde ver no projeto:
-- `src/infrastructure/grpc/mod.rs`: reexporta `pub mod blockchain { tonic::include_proto!("blockchain") }`.
-- `src/lib.rs`: reúne módulos públicos consumidos por `main`.
+- `code/src/infrastructure/grpc/mod.rs`: reexporta `pub mod blockchain { tonic::include_proto!("blockchain") }`.
+- `code/src/lib.rs`: reúne módulos públicos consumidos por `main`.
 
 Comparando com C# e C:
 - C#: namespaces; Rust é mais explícito com arquivos e pastas mapeando módulos.
 - C: múltiplos arquivos `.c`/`.h` — módulos são equivalentes com visibilidade controlada.
 
 Exercício:
-- Reexporte um tipo de domínio em `src/lib.rs` para encurtar imports na `main`.
+- Reexporte um tipo de domínio em `code/src/lib.rs` para encurtar imports na `main`.
 
 Referências:
 - The Rust Book: Modules
@@ -127,7 +134,7 @@ Referências:
 O que é: O runtime do Tokio executa tasks assíncronas; `async fn` define corrotinas; `await` suspende.
 
 Onde ver no projeto:
-- `#[tokio::main]` em `src/main.rs`.
+- `#[tokio::main]` em `code/src/main.rs`.
 - Servidor gRPC: handlers `async` nos serviços.
 - `async_trait` quando precisamos de `async` em traits.
 
@@ -150,9 +157,9 @@ Referências:
 O que é: `prost` gera tipos a partir de `.proto`; `tonic` cria o servidor/cliente gRPC.
 
 Onde ver no projeto:
-- `proto/blockchain.proto`, `build.rs` (gera código gRPC).
-- `src/infrastructure/grpc/server.rs` (servidor), `examples/client_example.rs` (cliente).
-- Conversão domínio ↔ protobuf em `src/application/services/blockchain_service.rs`.
+- `code/proto/blockchain.proto`, `code/build.rs` (gera código gRPC).
+- `code/src/infrastructure/grpc/server.rs` (servidor), `code/examples/client_example.rs` (cliente).
+- Conversão domínio ↔ protobuf em `code/src/application/services/blockchain_service.rs`.
 
 Comparando com C# e C:
 - C#: `Grpc.AspNetCore` e `protobuf-net.Grpc` têm o mesmo papel. As mensagens geradas são parecidas; a diferença é a integração ao ecossistema Rust.
@@ -175,8 +182,8 @@ Referências:
 O que é: RocksDB é um KV-store embutido. Este projeto usa um esquema de chaves (`prefixos`) e serialização binária eficiente (`bincode`).
 
 Onde ver no projeto:
-- `src/infrastructure/persistence/rocksdb_adapter.rs` (baixo nível, prefix scan, batch).
-- `src/infrastructure/persistence/repository.rs` (mapeamento de domínios → chaves e índices: `block:{graph}:{height}`, `block_hash:{graph}:{hash}`, `latest:{graph}`, `graph:{graph_id}`).
+- `code/src/infrastructure/persistence/rocksdb_adapter.rs` (baixo nível, prefix scan, batch).
+- `code/src/infrastructure/persistence/repository.rs` (mapeamento de domínios → chaves e índices: `block:{graph}:{height}`, `block_hash:{graph}:{hash}`, `latest:{graph}`, `graph:{graph_id}`).
 
 Comparando com C# e C:
 - C#: Não é EF Core; pense em usar `Dictionary` persistente em disco com ordenação por chave e iteradores/seek.
@@ -197,8 +204,8 @@ Referências:
 O que é: Cada bloco contém `previous_hash`, `nonce`, `height` e `graph_id`. PoW força custo computacional ao minerar (hash com prefixo de zeros).
 
 Onde ver no projeto:
-- `src/domain/block.rs`: `calculate_hash`, `mine_block`, validações.
-- `src/domain/graph.rs`: validação do chain e referências cruzadas entre grafos.
+- `code/src/domain/block.rs`: `calculate_hash`, `mine_block`, validações.
+- `code/src/domain/graph.rs`: validação do chain e referências cruzadas entre grafos.
 
 Comparando com C# e C:
 - C#: Sem diferença conceitual; a implementação em Rust enfatiza imutabilidade e zero-cost abstractions.
@@ -220,7 +227,7 @@ O que é: Separação clara dos layers:
 - Infrastructure (adapters gRPC, DB, config)
 
 Onde ver no projeto:
-- Pastas `src/domain`, `src/application`, `src/infrastructure`, `src/config`.
+- Pastas `code/src/domain`, `code/src/application`, `code/src/infrastructure`, `code/src/config`.
 - Padrões: Repository (persistence), Strategy (validação), Adapter (RocksDB/gRPC), Mapper (domínio↔protobuf).
 
 Comparando com C# e C:
@@ -240,7 +247,7 @@ Referências:
 O que é: Logs estruturados com filtros por nível e por módulo via `EnvFilter`.
 
 Onde ver no projeto:
-- `src/main.rs`: configuração do subscriber.
+- `code/src/main.rs`: configuração do subscriber.
 - Pontos de log em serviços e repositório.
 
 Comparando com C# e C:
@@ -262,7 +269,7 @@ Referências:
 O que é: Testes por módulo (`#[cfg(test)]`) e pasta `tests/` para integração. Úteis para provar as invariantes do blockchain.
 
 Onde ver no projeto:
-- Testes em `src/domain/*` e `tests/integration_tests.rs`.
+- Testes em `code/src/domain/*` e `code/tests/test_graph_creation.rs`.
 
 Comparando com C# e C:
 - C#: xUnit/NUnit; o runner é o próprio `cargo test`.
@@ -278,14 +285,14 @@ Referências:
 
 ## 12) Build, Cargo, build.rs e perfis
 
-O que é: `Cargo.toml` define dependências e perfis; `build.rs` roda antes da compilação para gerar código (gRPC).
+O que é: `code/Cargo.toml` define dependências e perfis; `code/build.rs` roda antes da compilação para gerar código (gRPC).
 
 Onde ver no projeto:
-- `Cargo.toml` (tonic/prost/tokio/rocksdb/etc.).
-- `build.rs` (tonic-build para `proto/`).
+- `code/Cargo.toml` (tonic/prost/tokio/rocksdb/etc.).
+- `code/build.rs` (tonic-build para `code/proto/`).
 
 Comparando com C# e C:
-- C#: `csproj` + MSBuild Tasks; `build.rs` lembra um Target custom.
+- C#: `csproj` + MSBuild Tasks; `code/build.rs` lembra um Target custom.
 - C: `Makefile` + scripts pré-compilação.
 
 Exercício:
@@ -298,37 +305,75 @@ Referências:
   - https://doc.rust-lang.org/cargo/reference/build-scripts.html
 
 
-## 13) Proxy HTTP (Axum) para Postman/curl
+## 13) Estado compartilhado: `Arc<RwLock<…>>` e os perigos do cache
 
-O que é: Um binário opcional que converte HTTP/JSON em gRPC, ideal para testar via Postman/curl.
+> **Nota histórica:** esta seção antes descrevia um proxy HTTP em Axum (`src/bin/http_proxy.rs`) que
+> convertia JSON/HTTP em gRPC. Esse binário **não existe mais** no repositório — só sobrou a
+> declaração `[[bin]]` órfã em [code/Cargo.toml](../code/Cargo.toml). As dependências `axum`, `tower`,
+> `hyper` e `http-body-util` continuam listadas lá sem nenhum consumidor. No lugar dele, vale muito
+> mais estudar o mecanismo que realmente sustenta o runtime deste serviço: o cache compartilhado.
+
+O que é: `BlockchainServiceImpl` guarda `Arc<RwLock<HashMap<String, BlockchainGraph>>>` — um cache em
+memória com todos os grafos e suas cadeias completas, compartilhado entre todas as requisições
+concorrentes que o Tonic atende.
 
 Onde ver no projeto:
-- `src/bin/http_proxy.rs` (rotas HTTP chamam cliente gRPC).
-- `docs/USAGE.md` (exemplos curl/grpcurl).
+- [code/src/application/services/blockchain_service.rs](../code/src/application/services/blockchain_service.rs):
+  o campo `graphs`, o `initialize()` que o popula, e cada `handle_*` que o lê ou escreve.
+
+Dois fatos que você precisa internalizar:
+
+1. **Existem duas fontes de verdade.** `ListGraphs`, `GetGraphInfo`, `VerifyGraph`,
+   `CrossValidateGraphs` e `AddBlock` leem o **cache**; `GetBlock`, `GetLatestBlock` e
+   `GetBlockRange` vão ao **repositório RocksDB**. O cache só é preenchido por `initialize()` (no
+   boot) e por `handle_create_graph`. Consequência prática: um grafo que está em disco mas não no
+   cache responde `Graph not found`.
+
+2. **Nunca segure o lock do cache através de um `await`.** `save_graph` já segurou o write lock
+   enquanto chamava `list_graphs()`, que reentrava no mesmo lock — deadlock. Hoje tanto `save_graph`
+   quanto `handle_create_graph` escopam os locks em blocos explícitos (`{ … }`) e preparam os dados
+   *antes* de travar. Preserve esse formato. Detalhes em
+   [docs/BUG_FIX_GRAPH_CREATION.md](../docs/BUG_FIX_GRAPH_CREATION.md).
 
 Comparando com C# e C:
-- C#: `Minimal APIs` no ASP.NET chamando um client gRPC.
-- C: você faria um microservidor HTTP e chamaria gRPC C-core — bem mais verboso.
+- C#: `ReaderWriterLockSlim` sobre um `Dictionary` estático. A diferença é que em Rust o compilador
+  **te obriga** a passar pelo lock para tocar no dado — não existe acesso "por fora".
+- C: `pthread_rwlock_t` + struct global, com toda a disciplina por sua conta.
+- `tokio::sync::RwLock` (usado aqui) ≠ `std::sync::RwLock`: o do Tokio é `async` e seu guard
+  atravessa `await` — que é justamente o que torna o deadlock acima possível.
 
 Exercício:
-- Adicione uma rota `/health` que consulta o serviço gRPC e retorna status JSON.
+- Escreva um handler `handle_graph_count` que lê o cache e devolve `graphs.len()`, escopando o read
+  lock no menor bloco possível. Depois compare com a alternativa de contar via
+  `repository.list_graphs()` e explique quando cada uma diverge.
 
 Referências:
-- Axum
-  - https://docs.rs/axum
+- tokio::sync::RwLock
+  - https://docs.rs/tokio/latest/tokio/sync/struct.RwLock.html
+- Shared state no tutorial do Tokio
+  - https://tokio.rs/tokio/tutorial/shared-state
 
 
 ## 14) Windows/WSL, toolchain nativo e build estável
 
 Pontos práticos:
-- Para compilar RocksDB (via `rocksdb` crate), são necessários headers/libraries nativos (clang/zlib). No Windows puro, use `MSVC` toolchain e instale o que for pedido; no WSL, instale `build-essential`, `clang`, `libclang-dev`, `pkg-config`, `zlib1g-dev`, `libssl-dev`.
-- Protoc (`protoc`) precisa estar instalado ou será provido por dependências do tonic-build (dependendo da config).
+- **libclang é obrigatório em todos os sistemas, inclusive Windows.** O crate `rocksdb` arrasta
+  `zstd-sys`, cujo build script roda bindgen, que precisa de `libclang`. Sem ele o build morre com
+  `Unable to find libclang: couldn't find any valid shared libraries matching ['clang.dll',
+  'libclang.dll']`. No Windows: `winget install LLVM.LLVM` e, se necessário,
+  `$env:LIBCLANG_PATH = "C:\Program Files\LLVM\bin"`. No WSL/Ubuntu: `clang` e `libclang-dev`.
+  Isso bloqueia `build`, `test`, `run` e `clippy` igualmente — é dependência transitiva, não código
+  do projeto.
+- No WSL também instale `build-essential`, `pkg-config`, `zlib1g-dev`, `libssl-dev`.
+- No Windows puro, use a toolchain **MSVC**.
+- `protoc` precisa estar no `PATH`: [code/build.rs](../code/build.rs) regenera cliente e servidor
+  tonic a **cada** build.
 
 Referências:
 - Instalação Rust (Windows/MSVC)
   - https://rustup.rs/
-- WSL Build deps
-  - Documentação em `docs/QUICKSTART.md` (do projeto) e guias do Ubuntu/Debian.
+- Dependências de build e troubleshooting
+  - [QUICKSTART.md](QUICKSTART.md) (deste projeto) e guias do Ubuntu/Debian.
 
 
 ---
@@ -336,15 +381,15 @@ Referências:
 ## Roadmap prático (7 dias, 45–90 min/dia)
 
 Dia 1 — Fundamentos no código
-- Ler `src/main.rs` + `docs/EXPLICACAO_MAIN.md`.
-- Rodar o servidor gRPC e chamar 2 RPCs com `grpcurl`.
+- Ler [code/src/main.rs](../code/src/main.rs) + [EXPLICACAO_MAIN.md](EXPLICACAO_MAIN.md).
+- Rodar o servidor gRPC e chamar 2 RPCs com `grpcurl` (veja [USAGE.md](USAGE.md)).
 
 Dia 2 — Domínio e PoW
-- Ler `src/domain/block.rs` e `src/domain/graph.rs`.
+- Ler `code/src/domain/block.rs` e `code/src/domain/graph.rs`.
 - Ajustar dificuldade e observar logs/tempo.
 
 Dia 3 — gRPC ponta a ponta
-- Ler `proto/blockchain.proto` → `server.rs` → `blockchain_service.rs`.
+- Ler `code/proto/blockchain.proto` → `server.rs` → `blockchain_service.rs`.
 - Adicionar um RPC simples de leitura e testar.
 
 Dia 4 — Persistência
@@ -359,8 +404,13 @@ Dia 6 — Observabilidade e testes
 - Instrumentar 1–2 métodos com `tracing::instrument`.
 - Criar um teste de integração cobrindo um fluxo completo (criar grafo → minerar bloco → verificar grafo).
 
-Dia 7 — Proxy HTTP e ergonomia
-- Explorar `src/bin/http_proxy.rs`, adicionar `/health`.
+Dia 7 — Estado compartilhado e faxina
+- Estudar o cache `Arc<RwLock<HashMap<…>>>` e mapear quais RPCs leem cache e quais leem RocksDB
+  (seção 13).
+- Escolher uma dívida técnica real e resolvê-la: remover o `[[bin]] http_proxy` órfão de
+  [code/Cargo.toml](../code/Cargo.toml) junto das dependências `axum`/`tower`/`hyper` sem uso, passar
+  `blockchain.default_difficulty` do config para `handle_create_graph`, ou trocar o `println!` solto
+  de `initialize()` por `tracing`.
 - Documentar o fluxo com um diagrama em `docs/`.
 
 
@@ -375,7 +425,7 @@ Dia 7 — Proxy HTTP e ergonomia
 - [ ] Entendo o esquema de chaves no RocksDB e consigo criar/consultar índices.
 - [ ] Compreendo PoW, hashing e validações cruzadas entre grafos.
 - [ ] Instrumento logs com `tracing` e escrevo testes unitários/integrados.
-- [ ] Ajusto `Cargo.toml`/`build.rs` e consigo otimizar o build.
+- [ ] Ajusto `code/Cargo.toml`/`code/build.rs` e consigo otimizar o build.
 
 
 ## Apêndice: Mapa mental rápido Rust → C# / C
@@ -432,30 +482,43 @@ Se quiser, posso transformar este guia em um curso rápido com exercícios verif
 
 ## Cheat sheet de comandos (PowerShell no Windows)
 
-```powershell
-# Build (debug) e rodar
-cargo build
-cargo run
+Todos a partir da **raiz do repositório**:
 
-# Build otimizado
-cargo build --release
+```powershell
+# Build (debug) e rodar — o --bin não é opcional
+cargo build --bin blockchain-grpc
+cargo run --bin blockchain-grpc
+
+# Build otimizado (use este para qualquer coisa que minere blocos)
+cargo build --release --bin blockchain-grpc
+cargo run --release --bin blockchain-grpc
 
 # Testes
 cargo test
+cargo test test_create_and_persist_graph      # um teste específico
+cargo test --test test_graph_creation         # um arquivo de integração
 
 # Lint e formatação
 cargo fmt --all
 cargo fmt --all -- --check
-cargo clippy --all-targets --all-features -D warnings
+cargo clippy --lib --tests --bin blockchain-grpc -- -D warnings
 
-# Definir log em PowerShell
-$env:RUST_LOG = "blockchain_grpc=debug,tokio=info"; cargo run
+# Definir log em PowerShell (note o underscore: é o nome do lib target)
+$env:RUST_LOG = "blockchain_grpc=debug,tokio=info"; cargo run --bin blockchain-grpc
 
-# Rodar binário do proxy HTTP
-cargo run --bin http_proxy
+# Cliente de exemplo (com o servidor já rodando em outro terminal)
+cargo run --example client_example
 ```
 
-Observação: Caso use WSL/Ubuntu, os comandos equivalentes funcionam em Bash (variáveis: `RUST_LOG=... cargo run`).
+Observações:
+- `cargo build` **sem** `--bin` falha: `error: can't find bin http_proxy at path
+  src/bin/http_proxy.rs`. `cargo test` não sofre disso (o `[[bin]]` órfão tem `test = false`).
+- **O mesmo vale para o clippy.** Tanto `cargo clippy` quanto `cargo clippy --all-targets` batem no
+  bin fantasma, porque ambos incluem os targets de binário na resolução. Por isso o
+  `cargo clippy -- -D warnings` de [scripts/build.sh](../scripts/build.sh) **não roda** no estado
+  atual do repositório — restrinja os targets explicitamente, como no comando acima.
+- Em WSL/Ubuntu os equivalentes em Bash funcionam igual (`RUST_LOG=... cargo run --bin
+  blockchain-grpc`).
 
 
 ## Mapa Rust ↔ C# ↔ C com exemplos curtos
@@ -521,7 +584,7 @@ Observação: Caso use WSL/Ubuntu, os comandos equivalentes funcionam em Bash (v
 1) Novo RPC de leitura
 - Objetivo: adicionar `GetGraphCount` ao `.proto` e implementar ponta a ponta.
   - Passos:
-    1. Editar `proto/blockchain.proto` e adicionar a mensagem/resposta e o RPC.
+    1. Editar `code/proto/blockchain.proto` e adicionar a mensagem/resposta e o RPC.
     2. Rodar `cargo build` para gerar o código com `tonic-build`.
     3. Implementar no `server.rs` delegando ao `BlockchainServiceImpl`.
     4. Implementar no `blockchain_service.rs` a contagem consultando o repositório.

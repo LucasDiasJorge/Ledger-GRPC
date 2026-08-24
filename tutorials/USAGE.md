@@ -1,55 +1,154 @@
-# USAGE: cURL, Postman e gRPC
+# USAGE: chamando o serviço via gRPC
 
-Este documento mostra como interagir com o serviço usando:
-- gRPC (via grpcurl)
-- HTTP/JSON (via cURL/Postman) — usando o proxy `http_proxy` incluído no projeto
+Este documento é a referência prática de todas as RPCs expostas pelo serviço, com exemplos prontos
+para `grpcurl`.
 
-> O servidor principal roda gRPC em `0.0.0.0:50051`. Para usar cURL/Postman sem gRPC, rode o proxy HTTP (`http_proxy`) que converte JSON → gRPC.
+O servidor roda gRPC em `0.0.0.0:50051`. Suba-o a partir da **raiz do repositório**:
+
+```bash
+cargo run --release --bin blockchain-grpc
+```
+
+> **Não existe mais proxy HTTP/REST neste repositório.** Versões antigas desta documentação
+> descreviam um binário `http_proxy` (Axum) que convertia JSON/HTTP em gRPC, permitindo usar cURL e
+> Postman. Esse binário foi removido — o arquivo `code/src/bin/http_proxy.rs` não existe, embora
+> [code/Cargo.toml](../code/Cargo.toml) ainda declare um `[[bin]]` apontando para ele (é por isso que
+> `cargo build` sem `--bin` falha). Para consumir o serviço hoje, use gRPC: `grpcurl`, o cliente de
+> exemplo, ou um cliente gerado a partir do `.proto` na sua linguagem preferida.
+>
+> Se você precisa de REST/Postman, as opções são gerar um gateway (grpc-gateway/Envoy) ou escrever um
+> cliente HTTP próprio — nada disso está incluído no projeto.
 
 ---
 
-## 1) gRPC diretamente (grpcurl)
+## 1) Preparando o `grpcurl`
 
-Instalação no Ubuntu/WSL:
+Instalação:
+
 ```bash
+# Ubuntu/Debian/WSL
 sudo apt update
 sudo apt install -y grpcurl
+
+# Qualquer sistema com Go
+go install github.com/fullstorydev/grpcurl/cmd/grpcurl@latest
 ```
 
-Exemplos:
+### Reflection não está habilitada
 
-- Listar serviços:
+O servidor **não** registra o serviço de reflection do gRPC, então `grpcurl -plaintext
+localhost:50051 list` retorna erro. Aponte o `grpcurl` diretamente para o arquivo `.proto`:
+
 ```bash
-grpcurl -plaintext localhost:50051 list
+# Listar os serviços descritos no .proto
+grpcurl -plaintext -import-path code/proto -proto blockchain.proto \
+  localhost:50051 list
+
+# Listar os métodos do serviço
+grpcurl -plaintext -import-path code/proto -proto blockchain.proto \
+  localhost:50051 list blockchain.BlockchainService
+
+# Descrever uma mensagem
+grpcurl -plaintext -import-path code/proto -proto blockchain.proto \
+  localhost:50051 describe blockchain.AddBlockRequest
 ```
 
-- Listar métodos do serviço:
+Nas chamadas de RPC abaixo os flags `-import-path`/`-proto` são opcionais (o `grpcurl` consegue
+serializar a requisição a partir do JSON), mas incluí-los dá mensagens de erro melhores quando o
+payload está errado.
+
+Todos os comandos assumem que você está na raiz do repositório, já que `code/proto` é um caminho
+relativo.
+
+---
+
+## 2) Referência das RPCs
+
+O contrato completo está em [code/proto/blockchain.proto](../code/proto/blockchain.proto).
+
+| RPC | O que faz | Fonte dos dados |
+| --- | --- | --- |
+| `CreateGraph` | Cria um grafo novo com bloco gênesis | cache + repositório |
+| `ListGraphs` | Lista todos os grafos | cache em memória |
+| `GetGraphInfo` | Metadados e validade de um grafo | cache em memória |
+| `AddBlock` | Minera e persiste um bloco | cache + repositório |
+| `GetBlock` | Busca um bloco por hash | repositório (RocksDB) |
+| `GetLatestBlock` | Último bloco de um grafo | repositório (RocksDB) |
+| `GetBlockRange` | Blocos por faixa de altura | repositório (RocksDB) |
+| `VerifyGraph` | Valida a integridade de um grafo | cache em memória |
+| `CrossValidateGraphs` | Valida todos os grafos de uma vez | cache em memória |
+
+**Atenção à coluna "fonte dos dados".** O serviço mantém duas fontes de verdade: um cache em memória
+(`HashMap<String, BlockchainGraph>`) e o repositório RocksDB. O cache só é preenchido por
+`initialize()`, no startup, e por `CreateGraph`. Um grafo que existe em disco mas não está no cache
+responde `Graph not found` nas RPCs que leem do cache — reinicie o servidor para reidratá-lo.
+
+### Convenções de resposta
+
+Falhas de domínio **não** viram erro gRPC. Os handlers retornam `Ok` com `success: false` e uma
+`message` explicando o problema. Um status de erro gRPC só aparece em falhas de transporte.
+
+---
+
+### 2.1 `CreateGraph`
+
+Cria um grafo, minera e persiste o bloco gênesis.
+
 ```bash
-grpcurl -plaintext localhost:50051 list blockchain.BlockchainService
+grpcurl -plaintext -d '{
+  "graph_id": "transactions",
+  "graph_type": 0,
+  "description": "Financial transactions"
+}' localhost:50051 blockchain.BlockchainService/CreateGraph
 ```
 
-- Listar grafos:
+Valores de `graph_type` (enum `GraphType`):
+
+| Valor | Nome | Uso pretendido |
+| --- | --- | --- |
+| `0` | `TRANSACTION` | Transações financeiras |
+| `1` | `IDENTITY` | Identidade e autenticação |
+| `2` | `ASSET` | Posse e transferência de ativos |
+| `3` | `AUDIT` | Logs de auditoria e compliance |
+| `4` | `CUSTOM` | Dados específicos da aplicação |
+
+Qualquer valor fora de `0..=3` cai em `CUSTOM` (`GraphType::from_i32`).
+
+A dificuldade do Proof-of-Work é **fixa em `2`** no código (`handle_create_graph`); o campo
+`blockchain.default_difficulty` do [config.json](../config.json) não é lido. A dificuldade fica
+gravada no grafo e é usada na validação, então grafos antigos preservam a dificuldade com que foram
+criados.
+
+Criar um `graph_id` que já existe retorna `success: false` com `Graph '<id>' already exists`.
+
+---
+
+### 2.2 `ListGraphs`
+
 ```bash
 grpcurl -plaintext -d '{}' localhost:50051 blockchain.BlockchainService/ListGraphs
 ```
 
-- Info de um grafo:
+Retorna `graph_id`, `graph_type`, `total_blocks` e `description` de cada grafo do cache.
+
+---
+
+### 2.3 `GetGraphInfo`
+
 ```bash
-grpcurl -plaintext -d '{"graph_id":"transactions"}' localhost:50051 blockchain.BlockchainService/GetGraphInfo
+grpcurl -plaintext -d '{"graph_id":"transactions"}' \
+  localhost:50051 blockchain.BlockchainService/GetGraphInfo
 ```
 
-- Último bloco:
-```bash
-grpcurl -plaintext -d '{"graph_id":"transactions"}' localhost:50051 blockchain.BlockchainService/GetLatestBlock
-```
+Além dos metadados, devolve `latest_hash`, `created_at` e `is_valid` — este último roda a validação
+da cadeia inteira no momento da chamada.
 
-- Intervalo de blocos:
-```bash
-grpcurl -plaintext -d '{"graph_id":"transactions","start_height":0,"end_height":5}' \
-  localhost:50051 blockchain.BlockchainService/GetBlockRange
-```
+---
 
-- Adicionar bloco:
+### 2.4 `AddBlock`
+
+Minera um bloco (PoW) e o persiste. É a chamada mais cara: em build debug pode demorar bastante.
+
 ```bash
 grpcurl -plaintext -d '{
   "graph_id": "transactions",
@@ -58,139 +157,163 @@ grpcurl -plaintext -d '{
 }' localhost:50051 blockchain.BlockchainService/AddBlock
 ```
 
+- `data` é uma **string** no protocolo. Para enviar JSON como payload, mande-o escapado (como acima).
+- `cross_references` é uma lista de hashes de blocos de **outros** grafos. Veja a seção 3.
+- `previous_hash`, `timestamp`, `nonce` e `height` são preenchidos pelo servidor — não os envie.
+
+A resposta traz o bloco já minerado, incluindo o `hash` final. Guarde esse hash se quiser
+referenciá-lo depois.
+
 ---
 
-## 2) HTTP/JSON com cURL e Postman (via proxy)
+### 2.5 `GetBlock`
 
-O binário `http_proxy` expõe endpoints HTTP que encaminham as chamadas para o servidor gRPC. Assim, você pode usar cURL e Postman com JSON puro.
+Busca por hash, lendo direto do RocksDB.
 
-### 2.1 Rodando o proxy
-
-Em um terminal, com o servidor gRPC rodando (porta 50051), rode:
 ```bash
-# Opcional: customizar endereços
-export GRPC_ADDR=http://127.0.0.1:50051
-export HTTP_ADDR=0.0.0.0:8080
-
-# Rodar o proxy
-cargo run --bin http_proxy
-```
-
-Agora, você tem HTTP em `http://localhost:8080` apontando para gRPC `http://127.0.0.1:50051`.
-
-### 2.2 Endpoints HTTP
-
-- Criar grafo (POST)
-```
-POST /graphs
-Content-Type: application/json
-{
+grpcurl -plaintext -d '{
   "graph_id": "transactions",
-  "graph_type": 0,
-  "description": "Financial transactions"
-}
+  "hash": "00a1b2c3..."
+}' localhost:50051 blockchain.BlockchainService/GetBlock
 ```
-Exemplo cURL:
-```bash
-curl -sS -X POST http://localhost:8080/graphs \
-  -H 'Content-Type: application/json' \
-  -d '{"graph_id":"transactions","graph_type":0,"description":"Financial transactions"}' | jq
-```
-
-- Listar grafos (GET)
-```
-GET /graphs
-```
-Exemplo cURL:
-```bash
-curl -sS http://localhost:8080/graphs | jq
-```
-
-- Info do grafo (GET)
-```
-GET /graphs/{graph_id}
-```
-Exemplo cURL:
-```bash
-curl -sS http://localhost:8080/graphs/transactions | jq
-```
-
-- Verificar grafo (POST)
-```
-POST /graphs/{graph_id}/verify
-```
-Exemplo cURL:
-```bash
-curl -sS -X POST http://localhost:8080/graphs/transactions/verify | jq
-```
-
-- Validação cruzada (POST)
-```
-POST /graphs/verify
-```
-Exemplo cURL:
-```bash
-curl -sS -X POST http://localhost:8080/graphs/verify | jq
-```
-
-- Adicionar bloco (POST)
-```
-POST /graphs/{graph_id}/blocks
-Content-Type: application/json
-{
-  "data": "{\"from\":\"Alice\",\"to\":\"Bob\",\"amount\":100}",
-  "cross_references": []
-}
-```
-Exemplo cURL:
-```bash
-curl -sS -X POST http://localhost:8080/graphs/transactions/blocks \
-  -H 'Content-Type: application/json' \
-  -d '{"data":"{\"from\":\"Alice\",\"to\":\"Bob\",\"amount\":100}","cross_references":[]}' | jq
-```
-
-- Último bloco (GET)
-```
-GET /graphs/{graph_id}/blocks/latest
-```
-Exemplo cURL:
-```bash
-curl -sS http://localhost:8080/graphs/transactions/blocks/latest | jq
-```
-
-- Intervalo de blocos (GET com query)
-```
-GET /graphs/{graph_id}/blocks?start_height=0&end_height=5
-```
-Exemplo cURL:
-```bash
-curl -sS "http://localhost:8080/graphs/transactions/blocks?start_height=0&end_height=5" | jq
-```
-
-> Observação: o campo `data` nos blocos é uma string; se quiser enviar JSON como payload, envie-o como string escapada (exemplos acima).
 
 ---
 
-## 3) Brief da Implementação
+### 2.6 `GetLatestBlock`
 
-- Projeto em Rust com **Tonic (gRPC)**, **RocksDB** para persistência e **arquitetura multi-graph**.
-- Cada grafo é uma blockchain separada com propósito específico (Transaction, Identity, Asset, Audit, Custom).
-- Blocos têm **hash SHA-256**, **proof-of-work** (dificuldade configurável), vínculo `previous_hash` e **cross-references** entre grafos.
-- **Repository Pattern** para acesso a dados (RocksDB), **Strategy Pattern** para validações, **Factory Pattern** para criação de blocos/grafos, e **Adapter Pattern** para a camada de persistência.
-- `http_proxy` (Axum) é um binário opcional que encaminha JSON/HTTP → gRPC usando o cliente gerado pelo Tonic, permitindo uso de cURL/Postman.
-
-Arquivos-chave:
-- `proto/blockchain.proto` — definições gRPC
-- `src/infrastructure/grpc/server.rs` — servidor gRPC
-- `src/infrastructure/persistence/` — RocksDB + Repository
-- `src/application/services/` — orquestração e casos de uso
-- `src/domain/` — entidades e regras de negócio
-- `src/bin/http_proxy.rs` — proxy HTTP/JSON opcional
+```bash
+grpcurl -plaintext -d '{"graph_id":"transactions"}' \
+  localhost:50051 blockchain.BlockchainService/GetLatestBlock
+```
 
 ---
 
-## 4) Dicas
+### 2.7 `GetBlockRange`
 
-- Para produção, considere TLS no gRPC e autenticação (roadmap futuro).
-- Use `grpcurl` para debugar rapidamente; use `http_proxy` se preferir Postman/REST.
-- Logs: defina `RUST_LOG=info` para ver eventos do servidor/proxy.
+Faixa de alturas, inclusiva nas duas pontas. O bloco gênesis é a altura `0`.
+
+```bash
+grpcurl -plaintext -d '{
+  "graph_id": "transactions",
+  "start_height": 0,
+  "end_height": 5
+}' localhost:50051 blockchain.BlockchainService/GetBlockRange
+```
+
+---
+
+### 2.8 `VerifyGraph`
+
+Revalida a cadeia de um grafo: encadeamento de `previous_hash`, recálculo dos hashes e conformidade
+com a dificuldade.
+
+```bash
+grpcurl -plaintext -d '{"graph_id":"transactions"}' \
+  localhost:50051 blockchain.BlockchainService/VerifyGraph
+```
+
+Retorna `is_valid` e uma lista `errors` com os problemas encontrados.
+
+---
+
+### 2.9 `CrossValidateGraphs`
+
+Valida todos os grafos do cache de uma vez.
+
+```bash
+grpcurl -plaintext -d '{}' localhost:50051 blockchain.BlockchainService/CrossValidateGraphs
+```
+
+Retorna `all_valid` e um mapa `graph_statuses` de `graph_id` → booleano.
+
+---
+
+## 3) Fluxo completo com cross-references
+
+O ponto central do projeto: um bloco em um grafo pode ancorar hashes de blocos de outros grafos.
+
+```bash
+# 1. Criar dois grafos
+grpcurl -plaintext -d '{"graph_id":"transactions","graph_type":0,"description":"Transações"}' \
+  localhost:50051 blockchain.BlockchainService/CreateGraph
+
+grpcurl -plaintext -d '{"graph_id":"identity","graph_type":1,"description":"Identidades"}' \
+  localhost:50051 blockchain.BlockchainService/CreateGraph
+
+# 2. Adicionar um bloco em transactions e anotar o hash retornado
+grpcurl -plaintext -d '{
+  "graph_id": "transactions",
+  "data": "{\"from\":\"Alice\",\"to\":\"Bob\",\"amount\":100}"
+}' localhost:50051 blockchain.BlockchainService/AddBlock
+
+# 3. Referenciar esse hash a partir do grafo de identidade
+grpcurl -plaintext -d '{
+  "graph_id": "identity",
+  "data": "{\"user\":\"Alice\",\"verified\":true}",
+  "cross_references": ["<hash_do_passo_2>"]
+}' localhost:50051 blockchain.BlockchainService/AddBlock
+
+# 4. Validar tudo
+grpcurl -plaintext -d '{}' localhost:50051 blockchain.BlockchainService/CrossValidateGraphs
+```
+
+As `cross_references` entram no cálculo do hash do bloco, então alterar uma delas depois quebra a
+cadeia — é exatamente esse o mecanismo de amarração entre grafos.
+
+O script [scripts/test_grpc.sh](../scripts/test_grpc.sh) executa um roteiro parecido cobrindo todas
+as RPCs.
+
+---
+
+## 4) Cliente de exemplo em Rust
+
+Com o servidor rodando, em outro terminal:
+
+```bash
+cargo run --example client_example
+```
+
+O código está em [code/examples/client_example.rs](../code/examples/client_example.rs) e é o melhor
+ponto de partida para escrever um cliente próprio: ele cria grafos, adiciona blocos com e sem
+cross-references, verifica integridade e roda a validação cruzada.
+
+---
+
+## 5) Brief da implementação
+
+- Rust com **Tonic (gRPC)**, **RocksDB** para persistência e arquitetura **multi-graph**.
+- Cada grafo é uma blockchain independente com propósito próprio (Transaction, Identity, Asset,
+  Audit, Custom).
+- Blocos usam **SHA-256** sobre `previous_hash + timestamp + data + nonce + height + graph_id +
+  cross_references`, com **Proof-of-Work** por zeros à esquerda.
+- Camadas estritamente unidirecionais: `infrastructure` → `application` → `domain`.
+- Padrões: **Repository** (persistência), **Strategy** (validação), **Adapter** (RocksDB), e
+  mapeamento domínio ↔ protobuf na camada de aplicação.
+
+### Arquivos-chave
+
+| Caminho | Papel |
+| --- | --- |
+| [code/proto/blockchain.proto](../code/proto/blockchain.proto) | Contrato gRPC (fonte da verdade) |
+| [code/src/domain/](../code/src/domain/) | `Block`, `BlockchainGraph`, traits — lógica pura, sem I/O |
+| [code/src/application/services/blockchain_service.rs](../code/src/application/services/blockchain_service.rs) | Todos os `handle_*`; é aqui que a lógica de requisição vive |
+| [code/src/infrastructure/grpc/server.rs](../code/src/infrastructure/grpc/server.rs) | Impl do trait tonic — só delega para os `handle_*` |
+| [code/src/infrastructure/persistence/](../code/src/infrastructure/persistence/) | Repositório + adapter RocksDB |
+| [code/src/main.rs](../code/src/main.rs) | Boot do processo (veja [EXPLICACAO_MAIN.md](EXPLICACAO_MAIN.md)) |
+
+Os `use_cases` em [code/src/application/use_cases/](../code/src/application/use_cases/)
+(`AddBlockUseCase`, `VerifyGraphsUseCase`) **não estão ligados a nenhuma RPC** — o caminho gRPC passa
+direto por eles. Mexer neles não muda nada em runtime.
+
+---
+
+## 6) Dicas
+
+- Use `--release`. A mineração é CPU-bound e domina o tempo de resposta do `AddBlock`.
+- Logs: `RUST_LOG=blockchain_grpc=debug` (no PowerShell, `$env:RUST_LOG="blockchain_grpc=debug"`).
+  Note o **underscore** — é o nome do target de biblioteca, não do pacote.
+- Sempre rode da raiz do repositório. De dentro de `code/`, o servidor cria um `config.json` e um
+  banco RocksDB separados.
+- Sem TLS e sem autenticação: não exponha a porta 50051 diretamente na internet.
+- Para debugar o conteúdo do banco, use `GetBlockRange` em vez de abrir o RocksDB por fora — o
+  servidor mantém o banco aberto com lock exclusivo.
