@@ -204,27 +204,48 @@ grpcurl -plaintext -d '{
 
 ### 2.8 `VerifyGraph`
 
-Revalida a cadeia de um grafo: encadeamento de `previous_hash`, recálculo dos hashes e conformidade
-com a dificuldade.
+Revalida a cadeia de um grafo. Para cada bloco a partir do índice 1, `BlockchainGraph::is_valid`
+confere quatro coisas:
+
+1. o hash do bloco bate com o recálculo (`Block::is_valid`);
+2. `previous_hash` aponta para o hash do bloco anterior;
+3. o hash satisfaz a dificuldade do grafo;
+4. `height` é exatamente `anterior + 1`.
 
 ```bash
 grpcurl -plaintext -d '{"graph_id":"transactions"}' \
   localhost:50051 blockchain.BlockchainService/VerifyGraph
 ```
 
-Retorna `is_valid` e uma lista `errors` com os problemas encontrados.
+Retorna `is_valid` (booleano) e uma `message`.
+
+> **Atenção:** o campo `errors` existe no `.proto`, mas o handler sempre devolve uma lista **vazia** —
+> `errors: vec![]`, tanto no caso válido quanto no inválido. Não dá para descobrir *qual* bloco
+> quebrou por essa RPC; só se a cadeia está íntegra ou não. Preencher esse campo é uma boa primeira
+> contribuição ao projeto.
+>
+> Note também que o bloco gênesis (índice 0) não é verificado: o laço começa em 1.
 
 ---
 
 ### 2.9 `CrossValidateGraphs`
 
-Valida todos os grafos do cache de uma vez.
+Valida todos os grafos do cache de uma vez, em duas passadas:
+
+1. `is_valid()` em cada grafo (as mesmas quatro checagens de `VerifyGraph`);
+2. `validate_cross_references()` em cada grafo — para cada `cross_reference` não vazia, procura o
+   hash na cadeia de **algum outro** grafo do cache. Se não achar, a validação falha.
 
 ```bash
 grpcurl -plaintext -d '{}' localhost:50051 blockchain.BlockchainService/CrossValidateGraphs
 ```
 
 Retorna `all_valid` e um mapa `graph_statuses` de `graph_id` → booleano.
+
+> **Sutileza importante:** `graph_statuses` reflete **apenas a primeira passada** (a integridade da
+> cadeia). As falhas de cross-reference derrubam o `all_valid` global, mas não aparecem no mapa por
+> grafo. Ou seja: é possível receber `all_valid: false` com todos os grafos marcados `true` — isso
+> significa que alguma cross-reference está apontando para um hash inexistente.
 
 ---
 

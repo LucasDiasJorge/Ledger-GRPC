@@ -59,9 +59,18 @@ sudo dnf install protobuf-compiler protobuf-devel gcc clang clang-devel pkgconfi
 sudo pacman -S protobuf clang pkgconf zlib openssl
 ```
 
+```powershell
+# Windows
+winget install Google.Protobuf
+```
+
+If `protoc` is installed somewhere off `PATH`, point cargo at it directly with
+`$env:PROTOC = "C:\path\to\protoc.exe"`. Without it the build fails with `Could not find protoc`.
+
 The C toolchain and Clang/libclang are not optional on Linux/WSL: the `rocksdb` crate builds
 `zstd-sys` through bindgen, and a missing `clang` or `stddef.h` breaks the build.
-[scripts/setup.sh](../scripts/setup.sh) installs all of these automatically.
+[scripts/setup.sh](../scripts/setup.sh) installs all of these automatically — but it is a bash
+script, so on Windows install the prerequisites by hand.
 
 4. **Clone the repository**:
 
@@ -419,10 +428,11 @@ by another process — or by a run started from a different working directory �
 You ran cargo from `code/` at some point. Check for a stray `code/config.json` and
 `code/data/blockchain`, delete them, and re-run from the repository root.
 
-### `protoc` not found
+### `Could not find protoc`
 
-Install the Protocol Buffers compiler (see [Prerequisites](#prerequisites)) and confirm with
-`protoc --version`.
+`build.rs` runs `tonic-build` on every build and needs the Protocol Buffers compiler. Install it
+(see [Prerequisites](#prerequisites)) and confirm with `protoc --version`, or set `PROTOC` to the
+binary's full path.
 
 ### Port already in use
 

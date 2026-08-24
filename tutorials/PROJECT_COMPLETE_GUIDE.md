@@ -14,17 +14,13 @@
 7. [Data Flow: How Everything Works Together](#data-flow-how-everything-works-together)
 8. [Core Components Explained](#core-components-explained)
 9. [The Three-Layer Architecture](#the-three-layer-architecture)
-10. [gRPC: The Communication Protocol](#grpc-the-communication-protocol)
-11. [RocksDB: The Storage Engine](#rocksdb-the-storage-engine)
-12. [Security & Cryptography](#security--cryptography)
-13. [Real-World Use Cases](#real-world-use-cases)
-14. [How to Use the System](#how-to-use-the-system)
-15. [Possible Improvements](#possible-improvements)
-16. [New Feature Ideas](#new-feature-ideas)
-17. [Performance Optimization Strategies](#performance-optimization-strategies)
-18. [Integration Patterns](#integration-patterns)
-19. [Troubleshooting Common Issues](#troubleshooting-common-issues)
-20. [Future Roadmap](#future-roadmap)
+10. [Where to Go Next](#where-to-go-next)
+
+> **About the scope of this document.** This guide covers the *concepts*: what the system is, how the
+> pieces fit, and why it is built this way. An earlier draft advertised eleven further chapters
+> (gRPC internals, RocksDB, security, use cases, roadmap) that were never written — the table of
+> contents above now lists what actually exists. Those topics are covered elsewhere in the repository,
+> and [Where to Go Next](#where-to-go-next) maps each one to the document that handles it.
 
 ---
 
@@ -60,7 +56,11 @@ This is an **Enterprise-Grade Multi-Graph Blockchain System** written in Rust. T
 2. **Self-validates** - The system constantly checks its own integrity
 3. **Interconnects** - Different data types can reference and verify each other
 4. **Scales efficiently** - Can handle millions of transactions
-5. **Speaks multiple languages** - Can be accessed via gRPC (fast binary protocol) or REST (traditional HTTP/JSON)
+5. **Speaks multiple languages** - Exposed over gRPC, so a client can be generated from the `.proto` for any language
+
+> **Note on REST.** Earlier versions of this project shipped an HTTP/JSON proxy and a C# REST bridge.
+> Both have been removed — the only interface today is gRPC on port `50051`. See
+> [USAGE.md](USAGE.md) for how to drive it.
 
 ### Key Characteristics
 
@@ -469,93 +469,126 @@ Both done!
 
 ### Directory Layout
 
+The repository is a **cargo workspace** whose only member is `code/`. Everything Rust lives under
+`code/`; everything operational (config, data, scripts, docs) lives at the root. Run every cargo
+command from the root — `config.json` and `./data/blockchain` are resolved relative to the working
+directory.
+
 ```
 Blockchain-GRPC/
 │
-├── proto/                          # Protocol definitions
-│   └── blockchain.proto           # gRPC contracts
+├── Cargo.toml                     # Workspace manifest (members = ["code"])
+├── config.json                    # Runtime configuration
+├── config.example.json            # Template for config.json
 │
-├── src/                           # Rust source code
-│   ├── main.rs                    # Application entry point
-│   ├── lib.rs                     # Library exports
+├── code/                          # The one workspace member (crate: blockchain-grpc)
+│   ├── Cargo.toml                 # Dependencies + targets
+│   ├── build.rs                   # tonic-build: regenerates gRPC code every build
 │   │
-│   ├── domain/                    # Business logic & entities
-│   │   ├── mod.rs                 # Module definition
-│   │   ├── block.rs               # Block structure & logic
-│   │   ├── graph.rs               # Blockchain graph
-│   │   ├── transaction.rs         # Transaction models
-│   │   └── traits.rs              # Interfaces (Repository, etc.)
+│   ├── proto/                     # Protocol definitions
+│   │   └── blockchain.proto       # gRPC contract — the source of truth
 │   │
-│   ├── application/               # Use cases & services
-│   │   ├── mod.rs
-│   │   ├── services/
+│   ├── src/                       # Rust source code
+│   │   ├── main.rs                # Application entry point
+│   │   ├── lib.rs                 # Library exports (target: blockchain_grpc)
+│   │   │
+│   │   ├── domain/                # Business logic & entities — pure, no I/O
 │   │   │   ├── mod.rs
-│   │   │   ├── blockchain_service.rs  # Main service orchestration
-│   │   │   └── validation_service.rs  # Validation logic
-│   │   └── use_cases/
-│   │       ├── mod.rs
-│   │       ├── add_block.rs       # Add block use case
-│   │       └── verify_graphs.rs   # Verification use case
-│   │
-│   ├── infrastructure/            # External systems
-│   │   ├── mod.rs
-│   │   ├── grpc/
+│   │   │   ├── block.rs           # Block structure, hashing, mining
+│   │   │   ├── graph.rs           # BlockchainGraph + GraphType
+│   │   │   ├── transaction.rs     # Transaction models
+│   │   │   └── traits.rs          # Interfaces (Repository, validation)
+│   │   │
+│   │   ├── application/           # Use cases & services
 │   │   │   ├── mod.rs
-│   │   │   └── server.rs          # gRPC server setup
-│   │   └── persistence/
+│   │   │   ├── services/
+│   │   │   │   ├── mod.rs
+│   │   │   │   ├── blockchain_service.rs  # ALL request handling lives here
+│   │   │   │   └── validation_service.rs  # Validation strategies
+│   │   │   └── use_cases/         # ⚠ not wired into any RPC (see note below)
+│   │   │       ├── mod.rs
+│   │   │       ├── add_block.rs
+│   │   │       └── verify_graphs.rs
+│   │   │
+│   │   ├── infrastructure/        # External systems
+│   │   │   ├── mod.rs
+│   │   │   ├── grpc/
+│   │   │   │   ├── mod.rs         # tonic::include_proto!("blockchain")
+│   │   │   │   └── server.rs      # tonic trait impl — one-line delegations
+│   │   │   └── persistence/
+│   │   │       ├── mod.rs
+│   │   │       ├── repository.rs      # Key layout + bincode serialization
+│   │   │       └── rocksdb_adapter.rs # Raw put/get/prefix-scan
+│   │   │
+│   │   └── config/                # Configuration
 │   │       ├── mod.rs
-│   │       ├── repository.rs      # Repository implementation
-│   │       └── rocksdb_adapter.rs # RocksDB wrapper
+│   │       └── settings.rs        # Settings loading
 │   │
-│   ├── config/                    # Configuration
-│   │   ├── mod.rs
-│   │   └── settings.rs            # Settings loading
+│   ├── examples/
+│   │   └── client_example.rs      # End-to-end gRPC client demo
 │   │
-│   └── bin/                       # Additional binaries
-│       └── http_proxy.rs          # HTTP REST proxy
+│   └── tests/
+│       └── test_graph_creation.rs # Integration tests (tempfile-backed)
 │
-├── Smart-Contract/                # C# REST Bridge
-│   ├── Program.cs                 # Entry point
-│   ├── appsettings.json           # Configuration
-│   ├── Controllers/               # REST endpoints
-│   │   ├── GraphsController.cs    # Graph operations
-│   │   ├── BlocksController.cs    # Block operations
-│   │   └── HealthController.cs    # Health checks
-│   ├── Services/
-│   │   └── GrpcBlockchainClient.cs # gRPC client wrapper
-│   └── Models/
-│       └── Dtos.cs                # Data transfer objects
-│
-├── examples/                      # Example code
-│   └── client_example.rs          # Usage examples
-│
-├── tests/                         # Tests
-│   └── integration_tests.rs       # Integration tests
-│
-├── docs/                          # Documentation
+├── docs/                          # Reference documentation
 │   ├── ARCHITECTURE.md            # Architecture guide
-│   ├── USAGE.md                   # Usage guide
-│   ├── QUICKSTART.md              # Quick start
-│   └── API.md                     # API reference
+│   ├── API.md                     # API reference
+│   ├── CHANGELOG.md
+│   ├── CONTRIBUTING.md
+│   ├── BUG_FIX_HASH_LINKAGE.md    # Post-mortem: persisting the unmined block
+│   ├── BUG_FIX_GRAPH_CREATION.md  # Post-mortem: cache lock deadlock
+│   └── …                          # Build notes, analyses, pt-BR deep dives
+│
+├── tutorials/                     # Learning material (you are here)
+│   ├── QUICKSTART.md              # Install, build, run, troubleshoot
+│   ├── USAGE.md                   # grpcurl reference for every RPC (pt-BR)
+│   ├── EXPLICACAO_MAIN.md         # Boot sequence walkthrough (pt-BR)
+│   ├── PROJECT_COMPLETE_GUIDE.md  # This document
+│   └── GUIA_DE_ESTUDOS_RUST_NO_PROJETO.md  # Rust study track (pt-BR)
 │
 ├── scripts/                       # Utility scripts
-│   ├── setup.sh                   # Setup script
-│   ├── build.sh                   # Build script
-│   └── test_grpc.sh               # Test script
+│   ├── setup.sh                   # Installs system deps and cargo tools
+│   ├── build.sh                   # clean → fmt → clippy → test → release
+│   ├── fast-build.ps1             # Release build with sccache
+│   ├── run.ps1                    # Launches prebuilt binaries into logs/
+│   └── test_grpc.sh               # grpcurl smoke test
 │
 ├── .cargo/                        # Rust build config
-│   └── config.toml                # Optimization settings
+│   └── config.toml                # The profiles that actually take effect
 │
-├── build.rs                       # Build script
-├── Cargo.toml                     # Rust dependencies
-├── config.json                    # Runtime configuration
-├── docker-compose.yml             # Docker setup
-└── Dockerfile                     # Container definition
+└── data/blockchain/               # RocksDB files (created at runtime, gitignored)
 ```
+
+### Things the layout no longer contains
+
+Older revisions of this guide (and of the README and
+[.github/copilot-instructions.md](../.github/copilot-instructions.md)) describe pieces that have
+since been removed. If you go looking for them, you will not find them:
+
+| Referenced | Reality |
+| --- | --- |
+| `src/bin/http_proxy.rs`, the Axum HTTP/REST proxy | Deleted. Only an orphan `[[bin]]` entry survives in [code/Cargo.toml](../code/Cargo.toml) — which is why a bare `cargo build` fails |
+| `Smart-Contract/`, the C# REST bridge | Deleted |
+| `Dockerfile`, `docker-compose.yml` | Never present in this tree; only a `.dockerignore` remains |
+| `tests/integration_tests.rs` | Renamed to `code/tests/test_graph_creation.rs` |
+| `docs/QUICKSTART.md`, `docs/USAGE.md` | Moved into `tutorials/` |
+| Paths starting at `src/` or `proto/` | Everything moved under `code/` when the workspace was introduced |
+
+The `axum`, `tower`, `hyper` and `http-body-util` dependencies in
+[code/Cargo.toml](../code/Cargo.toml) are leftovers from the deleted proxy and have no consumer.
+
+Two more traps worth knowing before you read further:
+
+- **`[profile.*]` in [code/Cargo.toml](../code/Cargo.toml) is ignored.** Cargo warns that profiles
+  only apply at the workspace root. The effective settings come from
+  [.cargo/config.toml](../.cargo/config.toml).
+- **The use cases are dead code at runtime.** `AddBlockUseCase`, `VerifyGraphsUseCase` and
+  `ValidationService` are not wired into any RPC; the gRPC path goes straight to
+  `BlockchainServiceImpl`. Changing them affects nothing in a running server.
 
 ### Understanding Each Component
 
-#### proto/blockchain.proto
+#### code/proto/blockchain.proto
 **Purpose:** Define the API contract
 
 This file is the **source of truth** for the entire API. Everything else is generated from it.
@@ -581,7 +614,7 @@ message Block {
 - Automatically generates type-safe code
 - Documentation and implementation stay in sync
 
-#### src/domain/
+#### code/src/domain/
 **Purpose:** Core business logic - no external dependencies
 
 **Philosophy:** The domain is the heart of your application. It should:
@@ -641,7 +674,7 @@ pub trait BlockchainRepository: Send + Sync {
 }
 ```
 
-#### src/application/
+#### code/src/application/
 **Purpose:** Orchestrate business logic and coordinate between layers
 
 **blockchain_service.rs - The Orchestrator:**
@@ -685,7 +718,7 @@ pub async fn handle_add_block(&self, request: AddBlockRequest)
 }
 ```
 
-#### src/infrastructure/
+#### code/src/infrastructure/
 **Purpose:** Connect to external systems (database, network)
 
 **grpc/server.rs - gRPC Adapter:**
@@ -1456,7 +1489,7 @@ This project uses **Clean Architecture** principles:
 
 **Purpose:** Pure business logic, no external dependencies
 
-**Location:** `src/domain/*`
+**Location:** `code/src/domain/*`
 
 **Rules:**
 - No database code
@@ -1484,7 +1517,7 @@ impl Block {
 
 **Purpose:** Orchestrate business logic, coordinate operations
 
-**Location:** `src/application/*`
+**Location:** `code/src/application/*`
 
 **Rules:**
 - Uses domain layer
@@ -1523,7 +1556,7 @@ pub async fn handle_add_block(&self, request: AddBlockRequest)
 
 **Purpose:** Connect to databases, networks, file systems
 
-**Location:** `src/infrastructure/*`
+**Location:** `code/src/infrastructure/*`
 
 **Rules:**
 - Implements traits from domain layer
@@ -1643,4 +1676,75 @@ Domain DEPENDS ON NOTHING (pure business logic)
 
 ---
 
-(Continuing in next part due to length...)
+## Where to Go Next
+
+This guide stops at the architecture. Here is where each remaining topic actually lives.
+
+### Getting it running
+
+| You want to… | Go to |
+| --- | --- |
+| Install prerequisites, build, run, fix build errors | [QUICKSTART.md](QUICKSTART.md) |
+| Call every RPC with `grpcurl`, with request/response shapes | [USAGE.md](USAGE.md) |
+| Understand the boot sequence line by line | [EXPLICACAO_MAIN.md](EXPLICACAO_MAIN.md) (pt-BR) |
+| Learn the Rust behind the code, with C#/C analogies | [GUIA_DE_ESTUDOS_RUST_NO_PROJETO.md](GUIA_DE_ESTUDOS_RUST_NO_PROJETO.md) (pt-BR) |
+
+### Reference documentation
+
+| Topic | Document |
+| --- | --- |
+| Layer design, RocksDB key schema, component responsibilities | [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) |
+| Endpoint-by-endpoint API reference | [docs/API.md](../docs/API.md) |
+| Blockchain data structures, in depth | [docs/ESTRUTURA_DE_DADOS_BLOCKCHAIN.md](../docs/ESTRUTURA_DE_DADOS_BLOCKCHAIN.md) (pt-BR) |
+| How this compares to Hyperledger Fabric | [docs/HYPERLEDGER_FABRIC_PARALLEL.md](../docs/HYPERLEDGER_FABRIC_PARALLEL.md) |
+| Build tuning and troubleshooting | [docs/BUILD_OPTIMIZATION.md](../docs/BUILD_OPTIMIZATION.md), [docs/BUILD_TROUBLESHOOTING.md](../docs/BUILD_TROUBLESHOOTING.md) |
+| Contributing conventions | [docs/CONTRIBUTING.md](../docs/CONTRIBUTING.md) |
+
+### Learn from the bugs
+
+Two post-mortems in `docs/` document mistakes that are easy to reintroduce. Read them before
+touching the service layer:
+
+- **[docs/BUG_FIX_HASH_LINKAGE.md](../docs/BUG_FIX_HASH_LINKAGE.md)** — `BlockchainGraph::add_block`
+  mines in place and *returns* the mined block. Persisting the pre-mining value silently breaks hash
+  linkage. Always save what `add_block` gives back.
+- **[docs/BUG_FIX_GRAPH_CREATION.md](../docs/BUG_FIX_GRAPH_CREATION.md)** — holding the graph-cache
+  write lock across an `await` deadlocked the server. `save_graph` and `handle_create_graph` now
+  scope their locks in explicit blocks; keep that shape.
+
+### The traps, in one list
+
+Everything in this guide assumes you know these. Collected here for reference:
+
+1. **Run cargo from the repository root.** `config.json` and `./data/blockchain` are relative to the
+   working directory; running from `code/` creates a second config and a second database.
+2. **`cargo build` needs `--bin blockchain-grpc`.** The orphan `[[bin]] http_proxy` in
+   [code/Cargo.toml](../code/Cargo.toml) points at a file that does not exist. The same applies to
+   `cargo clippy`; `cargo test` is unaffected.
+3. **Two sources of truth per request.** Some RPCs read the in-memory cache, others read RocksDB. A
+   graph present on disk but absent from the cache answers "Graph not found" until the server restarts.
+4. **`BlockchainGraph.chain` is `#[serde(skip)]`.** Persisted graph metadata never contains blocks;
+   they are stored individually and reassembled by `load_blocks()`.
+5. **Difficulty is hardcoded to `2`** in `handle_create_graph`. `blockchain.default_difficulty` and
+   `max_block_size` in [config.json](../config.json) are read into `Settings` but never used.
+6. **Domain failures return `Ok(Response)` with `success: false`**, not `Err(Status)`.
+7. **The use cases are not wired to anything.** Change `BlockchainServiceImpl` or `BlockchainGraph`
+   instead.
+8. **libclang and protoc are hard build requirements** on every platform, Windows included — they
+   come from the `rocksdb` and `tonic-build` dependency chains.
+
+### Ideas worth building
+
+If you are looking for a way in, these are real gaps rather than invented exercises:
+
+- Wire `blockchain.default_difficulty` from the config into `handle_create_graph` instead of the
+  hardcoded `2`.
+- Enforce `max_block_size` on incoming `AddBlock` data.
+- Delete the orphan `[[bin]]` block and the unused `axum`/`tower`/`hyper`/`http-body-util`
+  dependencies, so plain `cargo build` and `cargo clippy` work again.
+- Enable gRPC server reflection so `grpcurl -plaintext localhost:50051 list` works without the
+  `.proto`.
+- Move mining off the request path (a dedicated thread pool) so `AddBlock` stops blocking a Tonic
+  handler.
+- Add TLS and authentication interceptors.
+- Replace the stray `println!` in `initialize()` with `tracing`.
