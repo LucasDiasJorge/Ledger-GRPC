@@ -1,10 +1,10 @@
-# Análise Técnica e Code Review: Blockchain-GRPC
+# Análise Técnica e Code Review: Ledger-GRPC
 
 > **Data da Análise:** 29/11/2025
 > **Versão Analisada:** Branch `main`
 > **Nota Geral:** ⭐ **7.5 / 10**
 
-Este documento detalha os pontos fortes e fracos do projeto `Blockchain-GRPC`, com foco em arquitetura, performance, segurança e manutenibilidade. A nota reflete um projeto com excelente base arquitetural e boas práticas de Rust, mas com desafios críticos de escalabilidade para um ambiente de produção real.
+Este documento detalha os pontos fortes e fracos do projeto `Ledger-GRPC`, com foco em arquitetura, performance, segurança e manutenibilidade. A nota reflete um projeto com excelente base arquitetural e boas práticas de Rust, mas com desafios críticos de escalabilidade para um ambiente de produção real.
 
 ---
 
@@ -16,14 +16,14 @@ Este documento detalha os pontos fortes e fracos do projeto `Blockchain-GRPC`, c
     *   A camada `application` orquestra os fluxos sem saber detalhes de implementação da persistência.
     *   A camada `infrastructure` isola o gRPC e o RocksDB, permitindo que o banco de dados fosse trocado (ex: para SQL ou Redis) sem alterar uma linha de código do domínio.
 *   **Padrões de Projeto (Design Patterns):**
-    *   **Repository Pattern:** A trait `BlockchainRepository` abstrai perfeitamente o acesso a dados.
+    *   **Repository Pattern:** A trait `LedgerRepository` abstrai perfeitamente o acesso a dados.
     *   **Strategy Pattern:** O `ValidationService` usa estratégias (`ChainIntegrityValidator`, `BlockHashValidator`) injetadas, facilitando a adição de novas regras de validação sem modificar o código existente (Princípio Aberto/Fechado do SOLID).
-    *   **Factory Method:** Métodos como `Block::new` e `BlockchainGraph::new` encapsulam a lógica complexa de criação de objetos.
+    *   **Factory Method:** Métodos como `Block::new` e `LedgerGraph::new` encapsulam a lógica complexa de criação de objetos.
 *   **Modelagem Multi-Graph:**
     *   A decisão de suportar múltiplos grafos (`Transaction`, `Identity`, `Audit`) segregados logicamente, mas interconectados por referências cruzadas, é uma solução arquitetural elegante para escalabilidade horizontal e segregação de dados.
 
 ### ⚠️ Pontos de Atenção
-*   **Duplicidade de Validação:** Existe lógica de validação dentro da entidade `BlockchainGraph` (`is_valid`) e também no serviço `ValidationService`. Isso viola o princípio DRY (Don't Repeat Yourself) e pode gerar inconsistências se uma regra for atualizada em apenas um lugar.
+*   **Duplicidade de Validação:** Existe lógica de validação dentro da entidade `LedgerGraph` (`is_valid`) e também no serviço `ValidationService`. Isso viola o princípio DRY (Don't Repeat Yourself) e pode gerar inconsistências se uma regra for atualizada em apenas um lugar.
 
 ---
 
@@ -31,7 +31,7 @@ Este documento detalha os pontos fortes e fracos do projeto `Blockchain-GRPC`, c
 
 ### ❌ Pontos Fracos
 *   **Gargalo de Memória (Memory Leak por Design):**
-    *   **O Problema:** A struct `BlockchainGraph` possui o campo `pub chain: Vec<Block>`. O método `load_blocks` carrega **toda a cadeia** do disco para a memória RAM.
+    *   **O Problema:** A struct `LedgerGraph` possui o campo `pub chain: Vec<Block>`. O método `load_blocks` carrega **toda a cadeia** do disco para a memória RAM.
     *   **Impacto:** Em uma blockchain real, o histórico cresce indefinidamente. Carregar 1 milhão de blocos na memória causará um **Out of Memory (OOM)** e derrubará o servidor.
     *   **Solução Recomendada:** O grafo em memória deve manter apenas metadados leves (ID, dificuldade, hash do último bloco). O acesso aos blocos anteriores deve ser feito via iteradores (cursors) que buscam do RocksDB sob demanda.
 
@@ -67,7 +67,7 @@ Este documento detalha os pontos fortes e fracos do projeto `Blockchain-GRPC`, c
 ## 4. 💾 Persistência e Dados
 
 ### ✅ Pontos Fortes
-*   **Escolha do RocksDB:** Para uma blockchain, que é essencialmente um *append-only log* de chave-valor, o RocksDB (LSM-Tree) oferece performance de escrita muito superior a bancos relacionais tradicionais.
+*   **Escolha do RocksDB:** Para um ledger, que é essencialmente um *append-only log* de chave-valor, o RocksDB (LSM-Tree) oferece performance de escrita muito superior a bancos relacionais tradicionais.
 *   **Design de Chaves (Key Design):** A estratégia de chaves compostas (`block:{graph}:{height}`) permite scans eficientes e ordenados, simulando uma tabela sem o overhead de SQL.
 *   **Índices Secundários:** A implementação manual de índices (ex: `block_hash_key` apontando para a altura) demonstra conhecimento avançado de como otimizar leituras em bancos NoSQL.
 
@@ -86,7 +86,7 @@ Este documento detalha os pontos fortes e fracos do projeto `Blockchain-GRPC`, c
 
 Para elevar a nota do projeto para **9.0+**, sugere-se o seguinte roadmap de refatoração:
 
-1.  **Prioridade Alta:** Refatorar `BlockchainGraph` para remover o `Vec<Block>`. Transformá-lo em uma estrutura leve que aponta apenas para o `head` (último bloco).
+1.  **Prioridade Alta:** Refatorar `LedgerGraph` para remover o `Vec<Block>`. Transformá-lo em uma estrutura leve que aponta apenas para o `head` (último bloco).
 2.  **Prioridade Alta:** Mover a mineração (`mine_block`) para `spawn_blocking` para não travar o servidor.
 3.  **Prioridade Média:** Substituir `Box<dyn Error>` por erros tipados com `thiserror`.
 4.  **Prioridade Média:** Implementar paginação nos métodos `list_graphs` e `get_blocks_range`.

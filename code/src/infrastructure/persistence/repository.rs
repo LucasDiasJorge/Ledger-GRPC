@@ -3,19 +3,19 @@ use std::error::Error;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 
-use crate::domain::traits::BlockchainRepository;
-use crate::domain::{Block, BlockchainGraph};
+use crate::domain::traits::LedgerRepository;
+use crate::domain::{Block, LedgerGraph};
 
 use super::rocksdb_adapter::RocksDbAdapter;
 
 /// Repository implementation using RocksDB (Repository Pattern)
 /// Provides abstraction over data storage
-pub struct BlockchainRepositoryImpl {
+pub struct LedgerRepositoryImpl {
     db: Arc<RocksDbAdapter>,
-    cache: Arc<RwLock<std::collections::HashMap<String, BlockchainGraph>>>,
+    cache: Arc<RwLock<std::collections::HashMap<String, LedgerGraph>>>,
 }
 
-impl BlockchainRepositoryImpl {
+impl LedgerRepositoryImpl {
     pub fn new(db: Arc<RocksDbAdapter>) -> Self {
         Self {
             db,
@@ -50,7 +50,7 @@ impl BlockchainRepositoryImpl {
 }
 
 #[async_trait]
-impl BlockchainRepository for BlockchainRepositoryImpl {
+impl LedgerRepository for LedgerRepositoryImpl {
     async fn save_block(&self, graph_id: &str, block: &Block) -> Result<(), Box<dyn Error>> {
         let serialized = bincode::serialize(block)?;
 
@@ -126,7 +126,7 @@ impl BlockchainRepository for BlockchainRepositoryImpl {
         Ok(blocks)
     }
 
-    async fn save_graph(&self, graph: &BlockchainGraph) -> Result<(), Box<dyn Error>> {
+    async fn save_graph(&self, graph: &LedgerGraph) -> Result<(), Box<dyn Error>> {
         tracing::info!("Starting save_graph for graph_id: {}", graph.id);
 
         let serialized = bincode::serialize(graph)?;
@@ -173,7 +173,7 @@ impl BlockchainRepository for BlockchainRepositoryImpl {
         Ok(())
     }
 
-    async fn get_graph(&self, graph_id: &str) -> Result<Option<BlockchainGraph>, Box<dyn Error>> {
+    async fn get_graph(&self, graph_id: &str) -> Result<Option<LedgerGraph>, Box<dyn Error>> {
         // Check cache first
         tracing::trace!("get_graph: checking cache for {}", graph_id);
         {
@@ -192,7 +192,7 @@ impl BlockchainRepository for BlockchainRepositoryImpl {
             None => return Ok(None),
         };
 
-        let mut graph: BlockchainGraph = bincode::deserialize(&data)?;
+        let mut graph: LedgerGraph = bincode::deserialize(&data)?;
 
         // Load all blocks into graph
         let latest_block = self.get_latest_block(graph_id).await?;
@@ -210,7 +210,7 @@ impl BlockchainRepository for BlockchainRepositoryImpl {
         Ok(Some(graph))
     }
 
-    async fn list_graphs(&self) -> Result<Vec<BlockchainGraph>, Box<dyn Error>> {
+    async fn list_graphs(&self) -> Result<Vec<LedgerGraph>, Box<dyn Error>> {
         let list_key = Self::graph_list_key();
         tracing::trace!("list_graphs: reading graph list from {}", list_key);
         let data = match self.db.get(&list_key)? {

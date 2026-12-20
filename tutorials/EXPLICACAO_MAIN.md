@@ -8,7 +8,7 @@ Arquivo comentado: [code/src/main.rs](../code/src/main.rs).
 
 ## Visão geral
 
-A `main` faz o boot do serviço gRPC de blockchain. Em linhas gerais, ela:
+A `main` faz o boot do serviço gRPC de ledger. Em linhas gerais, ela:
 
 - Inicializa o sistema de logs/telemetria (`tracing`) com suporte a `RUST_LOG`.
 - Carrega as configurações a partir de um arquivo JSON (`config.json`).
@@ -19,7 +19,7 @@ A `main` faz o boot do serviço gRPC de blockchain. Em linhas gerais, ela:
 Tudo isso é assíncrono e roda sobre o runtime do Tokio.
 
 > **Rode sempre a partir da raiz do repositório.** Tanto `config.json` quanto o diretório
-> `./data/blockchain` são caminhos **relativos ao diretório de trabalho**. Rodar `cargo` de dentro de
+> `./data/ledger` são caminhos **relativos ao diretório de trabalho**. Rodar `cargo` de dentro de
 > `code/` faz o processo criar um segundo `config.json` e um segundo banco RocksDB, sem nenhum aviso.
 
 ## Código comentado (passo a passo)
@@ -28,16 +28,16 @@ Tudo isso é assíncrono e roda sobre o runtime do Tokio.
 
 ```rust
 use std::sync::Arc;
-use blockchain_grpc::{BlockchainServiceImpl, Settings};
-use blockchain_grpc::infrastructure::persistence::{BlockchainRepositoryImpl, RocksDbAdapter};
+use ledger_grpc::{LedgerServiceImpl, Settings};
+use ledger_grpc::infrastructure::persistence::{LedgerRepositoryImpl, RocksDbAdapter};
 ```
 
 - `Arc` é um ponteiro de contagem de referências thread-safe. Usamos para compartilhar instâncias
   (repositório/serviço) entre as tasks assíncronas do servidor gRPC sem copiar estado.
-- `blockchain_grpc` é o **target de biblioteca** (com underscore), enquanto o pacote e o binário se
-  chamam `blockchain-grpc` (com hífen). Essa diferença importa na hora de filtrar logs com
+- `ledger_grpc` é o **target de biblioteca** (com underscore), enquanto o pacote e o binário se
+  chamam `ledger-grpc` (com hífen). Essa diferença importa na hora de filtrar logs com
   `RUST_LOG`.
-- `BlockchainServiceImpl` e `Settings` são reexportados em [code/src/lib.rs](../code/src/lib.rs),
+- `LedgerServiceImpl` e `Settings` são reexportados em [code/src/lib.rs](../code/src/lib.rs),
   o que encurta os caminhos de import aqui.
 
 ### 2) Runtime assíncrono
@@ -65,12 +65,12 @@ tracing_subscriber::fmt()
 
 - Configura o subscriber do `tracing` (logs estruturados).
 - Se `RUST_LOG` estiver definida, ela dita o nível de log; caso contrário, usa `info`.
-- Exemplos úteis: `RUST_LOG=debug`, `RUST_LOG=blockchain_grpc=trace,tokio=info`.
+- Exemplos úteis: `RUST_LOG=debug`, `RUST_LOG=ledger_grpc=trace,tokio=info`.
 
 ### 4) Mensagem de boot
 
 ```rust
-tracing::info!("🔗 Starting Blockchain gRPC Service");
+tracing::info!("🔗 Starting Ledger gRPC Service");
 ```
 
 - Sinaliza o início do processo, facilitando o troubleshooting. As mensagens de log do projeto usam
@@ -87,11 +87,11 @@ tracing::info!("⚙️  Configuration loaded");
   ([code/src/config/settings.rs](../code/src/config/settings.rs)).
 - **Importante:** se o arquivo não existir, isso **não** é um erro. `Settings::load` cai nos valores
   de `Settings::default()` (host `0.0.0.0`, porta `50051`, dificuldade `2`, `max_block_size` de 1 MB,
-  `data_dir` em `./data/blockchain`) e **grava** o arquivo em disco. O `?` só propaga erro se o
+  `data_dir` em `./data/ledger`) e **grava** o arquivo em disco. O `?` só propaga erro se o
   arquivo existir e o JSON estiver malformado, ou se a gravação do padrão falhar.
 - É esse comportamento que faz uma execução a partir de `code/` criar silenciosamente um
   `code/config.json` novo em vez de reclamar.
-- Nem todos os campos são consumidos: `blockchain.default_difficulty` e `blockchain.max_block_size`
+- Nem todos os campos são consumidos: `ledger.default_difficulty` e `ledger.max_block_size`
   são lidos para dentro da struct, mas **nada no código os usa** hoje. A dificuldade do PoW está
   fixada em `2` dentro de `handle_create_graph`.
 
@@ -111,10 +111,10 @@ tracing::info!("💾 Storage initialized at {}", settings.storage.data_dir);
 - O RocksDB abre o diretório com **lock exclusivo**: uma segunda instância do servidor apontando para
   o mesmo `data_dir` falha aqui.
 
-### 7) Repositório de blockchain
+### 7) Repositório do ledger
 
 ```rust
-let repository = Arc::new(BlockchainRepositoryImpl::new(db));
+let repository = Arc::new(LedgerRepositoryImpl::new(db));
 ```
 
 - Cria o repositório ([repository.rs](../code/src/infrastructure/persistence/repository.rs)) que
@@ -125,31 +125,31 @@ let repository = Arc::new(BlockchainRepositoryImpl::new(db));
 block:{graph_id}:{height:020}   → bincode Block
 block_hash:{graph_id}:{hash}    → height (u64 LE)
 latest:{graph_id}               → height (u64 LE)
-graph:{graph_id}                → bincode BlockchainGraph (sem a cadeia)
+graph:{graph_id}                → bincode LedgerGraph (sem a cadeia)
 graph_list                      → bincode Vec<String>
 ```
 
-- Note o `graph:{graph_id}`: o campo `chain` de `BlockchainGraph` é `#[serde(skip)]`, então os
+- Note o `graph:{graph_id}`: o campo `chain` de `LedgerGraph` é `#[serde(skip)]`, então os
   metadados persistidos **nunca** contêm blocos. Os blocos são gravados individualmente e remontados
   depois — é exatamente o que a etapa seguinte faz.
 
 ### 8) Serviço de aplicação e reidratação
 
 ```rust
-let service = Arc::new(BlockchainServiceImpl::new(repository));
+let service = Arc::new(LedgerServiceImpl::new(repository));
 service.initialize().await?;
 tracing::info!("✅ Service initialized successfully");
 ```
 
-- `BlockchainServiceImpl`
-  ([blockchain_service.rs](../code/src/application/services/blockchain_service.rs)) é onde vive todo
-  o tratamento de requisição. Ele guarda o `Arc<dyn BlockchainRepository>` e um cache em memória:
-  `Arc<RwLock<HashMap<String, BlockchainGraph>>>`.
+- `LedgerServiceImpl`
+  ([ledger_service.rs](../code/src/application/services/ledger_service.rs)) é onde vive todo
+  o tratamento de requisição. Ele guarda o `Arc<dyn LedgerRepository>` e um cache em memória:
+  `Arc<RwLock<HashMap<String, LedgerGraph>>>`.
 - `initialize()` **não** cria grafos padrão. Ela reconstrói o cache a partir do disco:
   1. `repository.list_graphs()` traz os metadados de todos os grafos.
   2. Para cada grafo, busca o último bloco (`get_latest_block`) para descobrir a altura máxima.
   3. Lê a faixa `0..=latest.height` com `get_blocks_range` e chama `graph.load_blocks(blocks)`,
-     recolocando a cadeia dentro do `BlockchainGraph`.
+     recolocando a cadeia dentro do `LedgerGraph`.
   4. Insere o grafo no `HashMap` do cache.
 - Esse passo é a razão de o servidor só aceitar conexões depois: sem ele, o cache estaria vazio.
 
@@ -166,7 +166,7 @@ storage...") no meio de um código que, no resto, usa `tracing`.
 
 ```rust
 let addr = settings.server_address();
-blockchain_grpc::start_grpc_server(service, addr).await?;
+ledger_grpc::start_grpc_server(service, addr).await?;
 ```
 
 - `server_address()` monta `"{host}:{port}"` a partir das configurações (por padrão,
@@ -197,7 +197,7 @@ dos handlers gRPC, falhas de domínio retornam `Ok(Response)` com `success: fals
 ## Variáveis de ambiente úteis
 
 - `RUST_LOG`: controla o nível e a filtragem de logs. Ex.: `RUST_LOG=info`,
-  `RUST_LOG=blockchain_grpc=debug`, `RUST_LOG=blockchain_grpc=trace,tokio=info`.
+  `RUST_LOG=ledger_grpc=debug`, `RUST_LOG=ledger_grpc=trace,tokio=info`.
 
 ## Execução (exemplo)
 
@@ -205,13 +205,13 @@ Sempre a partir da raiz do repositório:
 
 ```bash
 # Compilar
-cargo build --release --bin blockchain-grpc
+cargo build --release --bin ledger-grpc
 
 # Executar
-cargo run --release --bin blockchain-grpc
+cargo run --release --bin ledger-grpc
 ```
 
-> O `--bin blockchain-grpc` não é opcional. [code/Cargo.toml](../code/Cargo.toml) ainda declara um
+> O `--bin ledger-grpc` não é opcional. [code/Cargo.toml](../code/Cargo.toml) ainda declara um
 > `[[bin]] http_proxy` apontando para `src/bin/http_proxy.rs`, arquivo que não existe mais no
 > repositório — sem o `--bin`, o cargo aborta com um erro de resolução de target.
 
@@ -219,13 +219,13 @@ Logs mais verbosos:
 
 ```bash
 # Linux/macOS/WSL
-RUST_LOG=debug cargo run --release --bin blockchain-grpc
+RUST_LOG=debug cargo run --release --bin ledger-grpc
 ```
 
 ```powershell
 # Windows PowerShell
 $env:RUST_LOG = "debug"
-cargo run --release --bin blockchain-grpc
+cargo run --release --bin ledger-grpc
 ```
 
 Use `--release` para qualquer coisa que envolva adicionar blocos: a mineração é Proof-of-Work e roda

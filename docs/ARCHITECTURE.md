@@ -2,13 +2,13 @@
 
 ## Overview
 
-This project implements an enterprise-grade blockchain system using a **multi-graph architecture**, where multiple independent blockchains coexist and cross-validate each other.
+This project implements a tamper-evident ledger service using a **multi-graph architecture**, where multiple independent hash-chained ledgers coexist and cross-validate each other.
 
 ## Core Concepts
 
 ### 1. Multi-Graph Architecture
 
-Instead of a single blockchain, the system maintains multiple specialized blockchains (graphs), each responsible for different types of data:
+Instead of a single ledger, the system maintains multiple specialized hash-chained ledgers (graphs), each responsible for different types of data:
 
 ```
 ┌─────────────────┐     ┌─────────────────┐     ┌─────────────────┐
@@ -30,7 +30,7 @@ Each graph:
 
 ### 2. Cross-Reference System
 
-Blocks can include `cross_references` to blocks in other graphs, creating a network of interconnected blockchains:
+Blocks can include `cross_references` to blocks in other graphs, creating a network of interconnected ledgers:
 
 ```rust
 pub struct Block {
@@ -57,7 +57,7 @@ This enables:
 ┌───────────────────────▼─────────────────────────────────┐
 │                  Application Layer                       │
 │              (Services & Use Cases)                      │
-│  - BlockchainServiceImpl                                 │
+│  - LedgerServiceImpl                                 │
 │  - ValidationService                                     │
 └───────────────────────┬─────────────────────────────────┘
                         │
@@ -65,7 +65,7 @@ This enables:
 │                    Domain Layer                          │
 │              (Business Logic & Entities)                 │
 │  - Block                                                 │
-│  - BlockchainGraph                                       │
+│  - LedgerGraph                                       │
 │  - Traits (Repository, Validation)                       │
 └───────────────────────┬─────────────────────────────────┘
                         │
@@ -85,7 +85,7 @@ Abstracts data persistence:
 
 ```rust
 #[async_trait]
-pub trait BlockchainRepository: Send + Sync {
+pub trait LedgerRepository: Send + Sync {
     async fn save_block(&self, graph_id: &str, block: &Block) 
         -> Result<(), Box<dyn Error>>;
     async fn get_block(&self, graph_id: &str, hash: &str) 
@@ -106,7 +106,7 @@ Multiple validation strategies:
 ```rust
 #[async_trait]
 pub trait ValidationStrategy: Send + Sync {
-    async fn validate(&self, graph: &BlockchainGraph) 
+    async fn validate(&self, graph: &LedgerGraph) 
         -> Result<bool, Box<dyn Error>>;
 }
 
@@ -151,17 +151,17 @@ impl RocksDbAdapter {
 
 ### Single Responsibility Principle (SRP)
 - `Block`: Represents a single block
-- `BlockchainGraph`: Manages a single blockchain
-- `BlockchainRepository`: Handles persistence only
+- `LedgerGraph`: Manages a single hash chain
+- `LedgerRepository`: Handles persistence only
 - `ValidationService`: Only validates
 
 ### Open/Closed Principle (OCP)
-- Extensible through traits (`ValidationStrategy`, `BlockchainRepository`)
+- Extensible through traits (`ValidationStrategy`, `LedgerRepository`)
 - Closed for modification (core logic doesn't change)
 
 ### Liskov Substitution Principle (LSP)
 - Any `ValidationStrategy` implementation can be used
-- Any `BlockchainRepository` implementation works
+- Any `LedgerRepository` implementation works
 
 ### Interface Segregation Principle (ISP)
 - Small, focused traits
@@ -169,7 +169,7 @@ impl RocksDbAdapter {
 
 ### Dependency Inversion Principle (DIP)
 - High-level modules depend on abstractions (traits)
-- `BlockchainServiceImpl` depends on `BlockchainRepository` trait, not concrete implementation
+- `LedgerServiceImpl` depends on `LedgerRepository` trait, not concrete implementation
 
 ## Data Flow
 
@@ -182,7 +182,7 @@ Client Request
 gRPC Server (Infrastructure)
      │
      ▼
-BlockchainServiceImpl (Application)
+LedgerServiceImpl (Application)
      │
      ├──▶ Get Graph from Cache/Repository
      │
@@ -267,10 +267,10 @@ The Rust service acts as the **Infrastructure/Repository** layer, while the C# A
                          │ gRPC
                          │
 ┌────────────────────────▼──────────────────────────────┐
-│                 Rust Blockchain Service               │
+│                 Rust Ledger Service                   │
 │                                                        │
 │  gRPC Server → Application → Domain → RocksDB         │
-│  (Data Persistence, Blockchain Logic)                 │
+│  (Data Persistence, Ledger Logic)                     │
 └───────────────────────────────────────────────────────┘
 ```
 
@@ -282,7 +282,7 @@ The C# API:
 - Returns responses to clients
 
 The Rust service:
-- Handles blockchain operations
+- Handles ledger operations
 - Manages data persistence
 - Ensures data integrity
 - Provides high-performance storage

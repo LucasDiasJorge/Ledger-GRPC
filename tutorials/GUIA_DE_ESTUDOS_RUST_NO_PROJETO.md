@@ -1,4 +1,4 @@
-# Guia de Estudos: Rust aplicado ao projeto Blockchain-GRPC
+# Guia de Estudos: Rust aplicado ao projeto Ledger-GRPC
 
 Este guia foi feito para te levar à fluência neste projeto Rust com gRPC e RocksDB. Está organizado por tópicos, com referências de estudo, paralelos com C# e C, e trilha prática baseada no próprio código do repositório.
 
@@ -13,14 +13,14 @@ Arquivos do projeto citados como referência (todos sob `code/`, que é o único
 - [code/src/config/settings.rs](../code/src/config/settings.rs) (config)
 - [code/src/domain/](../code/src/domain/) (entidades e regras)
 - [code/src/application/services/](../code/src/application/services/) (serviços de aplicação/validação)
-- [code/src/infrastructure/grpc/](../code/src/infrastructure/grpc/) e [code/proto/blockchain.proto](../code/proto/blockchain.proto) (gRPC)
+- [code/src/infrastructure/grpc/](../code/src/infrastructure/grpc/) e [code/proto/ledger.proto](../code/proto/ledger.proto) (gRPC)
 - [code/src/infrastructure/persistence/](../code/src/infrastructure/persistence/) (RocksDB)
 - [code/tests/test_graph_creation.rs](../code/tests/test_graph_creation.rs) e os testes inline nos módulos
 
 > **Rode todo comando `cargo` a partir da raiz do repositório**, nunca de dentro de `code/`:
-> `config.json` e `./data/blockchain` são resolvidos relativos ao diretório de trabalho.
+> `config.json` e `./data/ledger` são resolvidos relativos ao diretório de trabalho.
 >
-> E use sempre `--bin blockchain-grpc` ao compilar/rodar o servidor. O
+> E use sempre `--bin ledger-grpc` ao compilar/rodar o servidor. O
 > [code/Cargo.toml](../code/Cargo.toml) ainda declara um `[[bin]] http_proxy` cujo arquivo-fonte não
 > existe mais, então um `cargo build` sem `--bin` aborta com erro de resolução de target. `cargo test`
 > não é afetado (aquele bloco tem `test = false`).
@@ -114,7 +114,7 @@ O que é: O sistema de módulos controla namespaces e visibilidade (`pub`).
 - Re-export com `pub use` simplifica caminhos. Integração gRPC usa `tonic::include_proto!` re-exportado.
 
 Onde ver no projeto:
-- `code/src/infrastructure/grpc/mod.rs`: reexporta `pub mod blockchain { tonic::include_proto!("blockchain") }`.
+- `code/src/infrastructure/grpc/mod.rs`: reexporta `pub mod ledger { tonic::include_proto!("ledger") }`.
 - `code/src/lib.rs`: reúne módulos públicos consumidos por `main`.
 
 Comparando com C# e C:
@@ -157,9 +157,9 @@ Referências:
 O que é: `prost` gera tipos a partir de `.proto`; `tonic` cria o servidor/cliente gRPC.
 
 Onde ver no projeto:
-- `code/proto/blockchain.proto`, `code/build.rs` (gera código gRPC).
+- `code/proto/ledger.proto`, `code/build.rs` (gera código gRPC).
 - `code/src/infrastructure/grpc/server.rs` (servidor), `code/examples/client_example.rs` (cliente).
-- Conversão domínio ↔ protobuf em `code/src/application/services/blockchain_service.rs`.
+- Conversão domínio ↔ protobuf em `code/src/application/services/ledger_service.rs`.
 
 Comparando com C# e C:
 - C#: `Grpc.AspNetCore` e `protobuf-net.Grpc` têm o mesmo papel. As mensagens geradas são parecidas; a diferença é a integração ao ecossistema Rust.
@@ -199,7 +199,7 @@ Referências:
   - https://docs.rs/bincode
 
 
-## 8) Mecânicas de Blockchain: Hash, PoW e Grafos cruzados
+## 8) Mecânicas do ledger: Hash, PoW e Grafos cruzados
 
 O que é: Cada bloco contém `previous_hash`, `nonce`, `height` e `graph_id`. PoW força custo computacional ao minerar (hash com prefixo de zeros).
 
@@ -266,7 +266,7 @@ Referências:
 
 ## 11) Testes: unitários e integração
 
-O que é: Testes por módulo (`#[cfg(test)]`) e pasta `tests/` para integração. Úteis para provar as invariantes do blockchain.
+O que é: Testes por módulo (`#[cfg(test)]`) e pasta `tests/` para integração. Úteis para provar as invariantes do ledger.
 
 Onde ver no projeto:
 - Testes em `code/src/domain/*` e `code/tests/test_graph_creation.rs`.
@@ -313,12 +313,12 @@ Referências:
 > `hyper` e `http-body-util` continuam listadas lá sem nenhum consumidor. No lugar dele, vale muito
 > mais estudar o mecanismo que realmente sustenta o runtime deste serviço: o cache compartilhado.
 
-O que é: `BlockchainServiceImpl` guarda `Arc<RwLock<HashMap<String, BlockchainGraph>>>` — um cache em
+O que é: `LedgerServiceImpl` guarda `Arc<RwLock<HashMap<String, LedgerGraph>>>` — um cache em
 memória com todos os grafos e suas cadeias completas, compartilhado entre todas as requisições
 concorrentes que o Tonic atende.
 
 Onde ver no projeto:
-- [code/src/application/services/blockchain_service.rs](../code/src/application/services/blockchain_service.rs):
+- [code/src/application/services/ledger_service.rs](../code/src/application/services/ledger_service.rs):
   o campo `graphs`, o `initialize()` que o popula, e cada `handle_*` que o lê ou escreve.
 
 Dois fatos que você precisa internalizar:
@@ -389,7 +389,7 @@ Dia 2 — Domínio e PoW
 - Ajustar dificuldade e observar logs/tempo.
 
 Dia 3 — gRPC ponta a ponta
-- Ler `code/proto/blockchain.proto` → `server.rs` → `blockchain_service.rs`.
+- Ler `code/proto/ledger.proto` → `server.rs` → `ledger_service.rs`.
 - Adicionar um RPC simples de leitura e testar.
 
 Dia 4 — Persistência
@@ -409,7 +409,7 @@ Dia 7 — Estado compartilhado e faxina
   (seção 13).
 - Escolher uma dívida técnica real e resolvê-la: remover o `[[bin]] http_proxy` órfão de
   [code/Cargo.toml](../code/Cargo.toml) junto das dependências `axum`/`tower`/`hyper` sem uso, passar
-  `blockchain.default_difficulty` do config para `handle_create_graph`, ou trocar o `println!` solto
+  `ledger.default_difficulty` do config para `handle_create_graph`, ou trocar o `println!` solto
   de `initialize()` por `tracing`.
 - Documentar o fluxo com um diagrama em `docs/`.
 
@@ -477,7 +477,7 @@ Se quiser, posso transformar este guia em um curso rápido com exercícios verif
 
 - Logs verbosos sem filtro
   - Sintoma: Ruído em produção/dev.
-  - Dica: Use `RUST_LOG` para filtrar módulos, ex.: `RUST_LOG=info,blockchain_grpc=debug`.
+  - Dica: Use `RUST_LOG` para filtrar módulos, ex.: `RUST_LOG=info,ledger_grpc=debug`.
 
 
 ## Cheat sheet de comandos (PowerShell no Windows)
@@ -486,12 +486,12 @@ Todos a partir da **raiz do repositório**:
 
 ```powershell
 # Build (debug) e rodar — o --bin não é opcional
-cargo build --bin blockchain-grpc
-cargo run --bin blockchain-grpc
+cargo build --bin ledger-grpc
+cargo run --bin ledger-grpc
 
 # Build otimizado (use este para qualquer coisa que minere blocos)
-cargo build --release --bin blockchain-grpc
-cargo run --release --bin blockchain-grpc
+cargo build --release --bin ledger-grpc
+cargo run --release --bin ledger-grpc
 
 # Testes
 cargo test
@@ -501,10 +501,10 @@ cargo test --test test_graph_creation         # um arquivo de integração
 # Lint e formatação
 cargo fmt --all
 cargo fmt --all -- --check
-cargo clippy --lib --tests --bin blockchain-grpc -- -D warnings
+cargo clippy --lib --tests --bin ledger-grpc -- -D warnings
 
 # Definir log em PowerShell (note o underscore: é o nome do lib target)
-$env:RUST_LOG = "blockchain_grpc=debug,tokio=info"; cargo run --bin blockchain-grpc
+$env:RUST_LOG = "ledger_grpc=debug,tokio=info"; cargo run --bin ledger-grpc
 
 # Cliente de exemplo (com o servidor já rodando em outro terminal)
 cargo run --example client_example
@@ -518,7 +518,7 @@ Observações:
   `cargo clippy -- -D warnings` de [scripts/build.sh](../scripts/build.sh) **não roda** no estado
   atual do repositório — restrinja os targets explicitamente, como no comando acima.
 - Em WSL/Ubuntu os equivalentes em Bash funcionam igual (`RUST_LOG=... cargo run --bin
-  blockchain-grpc`).
+  ledger-grpc`).
 
 
 ## Mapa Rust ↔ C# ↔ C com exemplos curtos
@@ -584,10 +584,10 @@ Observações:
 1) Novo RPC de leitura
 - Objetivo: adicionar `GetGraphCount` ao `.proto` e implementar ponta a ponta.
   - Passos:
-    1. Editar `code/proto/blockchain.proto` e adicionar a mensagem/resposta e o RPC.
+    1. Editar `code/proto/ledger.proto` e adicionar a mensagem/resposta e o RPC.
     2. Rodar `cargo build` para gerar o código com `tonic-build`.
-    3. Implementar no `server.rs` delegando ao `BlockchainServiceImpl`.
-    4. Implementar no `blockchain_service.rs` a contagem consultando o repositório.
+    3. Implementar no `server.rs` delegando ao `LedgerServiceImpl`.
+    4. Implementar no `ledger_service.rs` a contagem consultando o repositório.
     5. Testar via `grpcurl` (ou via proxy HTTP criando rota temporária).
   - Critérios de aceitação: Retornar o número correto de grafos criados.
 

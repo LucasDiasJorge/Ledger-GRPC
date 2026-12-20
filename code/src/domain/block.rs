@@ -2,7 +2,7 @@ use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-/// Represents a single block in the blockchain
+/// Represents a single block in the ledger
 /// Immutable by design (following functional programming principles)
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Block {

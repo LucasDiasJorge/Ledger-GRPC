@@ -2,7 +2,7 @@ use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-/// Represents a transaction in the blockchain
+/// Represents a transaction in the ledger
 /// This is an example domain entity that can be stored in blocks
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Transaction {

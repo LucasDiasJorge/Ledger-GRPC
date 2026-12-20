@@ -1,9 +1,9 @@
 [package]
-name = "blockchain-grpc"
+name = "ledger-grpc"
 version = "0.1.0"
 edition = "2021"
 authors = ["Lucas Jorge"]
-description = "Enterprise-grade multi-graph blockchain with gRPC interface"
+description = "Multi-graph tamper-evident ledger with a gRPC interface"
 
 [dependencies]
 # gRPC and Protocol Buffers

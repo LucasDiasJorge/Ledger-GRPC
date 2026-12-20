@@ -76,7 +76,7 @@ fi
 
 # Create necessary directories
 echo "📁 Creating directories..."
-mkdir -p data/blockchain
+mkdir -p data/ledger
 mkdir -p logs
 
 # Generate initial config if it doesn't exist
@@ -88,12 +88,12 @@ if [ ! -f config.json ]; then
     "host": "0.0.0.0",
     "port": 50051
   },
-  "blockchain": {
+  "ledger": {
     "default_difficulty": 2,
     "max_block_size": 1048576
   },
   "storage": {
-    "data_dir": "./data/blockchain"
+    "data_dir": "./data/ledger"
   }
 }
 EOF

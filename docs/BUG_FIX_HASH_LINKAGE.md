@@ -16,7 +16,7 @@ Os blocos não estavam sendo corretamente linkados na cadeia porque o **bloco pe
 ### Exemplo do Bug
 
 ```rust
-// blockchain_service.rs (versão com bug)
+// ledger_service.rs (versão com bug)
 let block = Block::new(previous_hash, data, ...);  // nonce=0, hash calculado
 graph.add_block(block.clone());  // minera o CLONE (nonce++, hash recalculado)
 repository.save_block(&graph_id, &block).await;  // ❌ salva o ORIGINAL (hash errado!)
@@ -56,7 +56,7 @@ pub fn add_block(&mut self, mut block: Block) -> Result<Block, String> {
 }
 ```
 
-#### 2. `src/application/services/blockchain_service.rs`
+#### 2. `src/application/services/ledger_service.rs`
 
 **Antes:**
 ```rust
@@ -92,7 +92,7 @@ vec![mined_block1.hash.clone()]
 ### Teste 1: Verificar linkagem entre blocos
 
 ```rust
-let mut graph = BlockchainGraph::new(...);
+let mut graph = LedgerGraph::new(...);
 let genesis = graph.get_latest_block().unwrap();
 
 // Adicionar bloco 1
@@ -178,7 +178,7 @@ cargo run --release
 
 - `src/domain/block.rs` - Estrutura de bloco e mineração
 - `src/domain/graph.rs` - Método `add_block()` corrigido
-- `src/application/services/blockchain_service.rs` - Uso correto do bloco minerado
+- `src/application/services/ledger_service.rs` - Uso correto do bloco minerado
 - `tests/integration_tests.rs` - Testes validando a correção
 
 ---

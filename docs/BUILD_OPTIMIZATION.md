@@ -75,7 +75,7 @@ cargo check
 
 ### 2. Build apenas um binário
 ```bash
-cargo build --bin blockchain-grpc
+cargo build --bin ledger-grpc
 # ou
 cargo build --bin http_proxy
 ```
@@ -115,7 +115,7 @@ sccache --zero-stats
 ### Comandos principais
 ```bash
 # Build da imagem otimizada
-docker build -t blockchain-grpc:optimized .
+docker build -t ledger-grpc:optimized .
 
 # Subir com docker compose (reaproveita cache da imagem)
 docker compose up --build
@@ -123,7 +123,7 @@ docker compose up --build
 
 ### Variáveis importantes
 - `CONFIG_PATH` (default `/app/config.json`): caminho do arquivo de configuração no container.
-- `DATA_DIR` (default `/app/data/blockchain`): diretório persistente (montado como volume).
+- `DATA_DIR` (default `/app/data/ledger`): diretório persistente (montado como volume).
 - `RUST_LOG` (default `info`): nível de log do serviço.
 
 ### Estágios do `Dockerfile`

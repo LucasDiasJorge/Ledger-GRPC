@@ -1,4 +1,4 @@
-# Complete Project Guide: Multi-Graph Blockchain System
+# Complete Project Guide: Multi-Graph Ledger System
 ## A Comprehensive, Beginner-Friendly Documentation
 
 ---
@@ -40,9 +40,9 @@ Traditionally, you'd need separate databases for each, and it would be hard to:
 3. **Maintain transparency** - How do you prove to auditors that records are authentic?
 4. **Scale efficiently** - How do you handle millions of records without performance issues?
 
-This project solves all these problems by creating a **multi-blockchain system** where:
-- Each type of data gets its own blockchain (called a "graph")
-- Blockchains can reference each other for verification
+This project solves all these problems by creating a **multi-ledger system** where:
+- Each type of data gets its own hash-chained ledger (called a "graph")
+- Ledgers can reference each other for verification
 - Everything is cryptographically secure
 - The system is fast, scalable, and production-ready
 
@@ -50,7 +50,7 @@ This project solves all these problems by creating a **multi-blockchain system**
 
 ## What is This Project?
 
-This is an **Enterprise-Grade Multi-Graph Blockchain System** written in Rust. Think of it as a sophisticated database that:
+This is a **Multi-Graph Tamper-Evident Ledger** written in Rust. Think of it as a sophisticated database that:
 
 1. **Never forgets** - All data is permanent and tamper-proof
 2. **Self-validates** - The system constantly checks its own integrity
@@ -94,6 +94,13 @@ Imagine a notebook where you write transactions. Each page is a "block" and cont
 - To fake the notebook, you'd have to rewrite EVERY page after the change
 - With proper difficulty (Proof of Work), this becomes computationally impossible
 
+> **This project vs. a real blockchain:** Ledger-GRPC uses the blockchain *data structure* (blocks
+> linked by hash), but it runs as a single process with no consensus, peers or signatures. Proof of
+> Work at difficulty 2 costs about 256 hashes per block, so whoever controls the server or its
+> RocksDB directory can rewrite and re-mine the whole history. What you get is a **tamper-evident
+> ledger**: changes to old blocks are detected, not prevented. That is why the project is named
+> "Ledger" and not "Blockchain".
+
 ### Key Blockchain Concepts Used Here
 
 #### 1. **Block**
@@ -106,7 +113,7 @@ Block #42 {
     data: "Alice paid Bob $100" (the actual content)
     nonce: 87543 (proof of work)
     height: 42 (block number in chain)
-    graph_id: "transactions" (which blockchain it belongs to)
+    graph_id: "transactions" (which graph it belongs to)
     cross_references: ["hash_from_other_graph"] (links to other chains)
 }
 ```
@@ -147,7 +154,7 @@ Try nonce=3: hash starts with "00..." ✅ Found it!
 - Higher difficulty = more security but slower
 
 #### 4. **Genesis Block**
-The first block in every blockchain, created automatically:
+The first block in every graph, created automatically:
 ```
 Block #0 {
     hash: "calculated_hash"
@@ -163,7 +170,7 @@ Block #0 {
 
 ### What Makes This System Unique?
 
-Instead of ONE blockchain for everything, this system has MULTIPLE blockchains (called "graphs"), each specialized for a specific purpose.
+Instead of ONE chain for everything, this system has MULTIPLE chains (called "graphs"), each specialized for a specific purpose.
 
 ### The Five Graph Types
 
@@ -419,7 +426,7 @@ A high-performance database optimized for fast storage on SSDs.
 - Handles billions of operations per day
 - Very fast reads and writes
 
-**Why RocksDB for blockchain?**
+**Why RocksDB for a ledger?**
 
 **Key-Value Store:**
 ```rust
@@ -471,31 +478,31 @@ Both done!
 
 The repository is a **cargo workspace** whose only member is `code/`. Everything Rust lives under
 `code/`; everything operational (config, data, scripts, docs) lives at the root. Run every cargo
-command from the root — `config.json` and `./data/blockchain` are resolved relative to the working
+command from the root — `config.json` and `./data/ledger` are resolved relative to the working
 directory.
 
 ```
-Blockchain-GRPC/
+Ledger-GRPC/
 │
 ├── Cargo.toml                     # Workspace manifest (members = ["code"])
 ├── config.json                    # Runtime configuration
 ├── config.example.json            # Template for config.json
 │
-├── code/                          # The one workspace member (crate: blockchain-grpc)
+├── code/                          # The one workspace member (crate: ledger-grpc)
 │   ├── Cargo.toml                 # Dependencies + targets
 │   ├── build.rs                   # tonic-build: regenerates gRPC code every build
 │   │
 │   ├── proto/                     # Protocol definitions
-│   │   └── blockchain.proto       # gRPC contract — the source of truth
+│   │   └── ledger.proto       # gRPC contract — the source of truth
 │   │
 │   ├── src/                       # Rust source code
 │   │   ├── main.rs                # Application entry point
-│   │   ├── lib.rs                 # Library exports (target: blockchain_grpc)
+│   │   ├── lib.rs                 # Library exports (target: ledger_grpc)
 │   │   │
 │   │   ├── domain/                # Business logic & entities — pure, no I/O
 │   │   │   ├── mod.rs
 │   │   │   ├── block.rs           # Block structure, hashing, mining
-│   │   │   ├── graph.rs           # BlockchainGraph + GraphType
+│   │   │   ├── graph.rs           # LedgerGraph + GraphType
 │   │   │   ├── transaction.rs     # Transaction models
 │   │   │   └── traits.rs          # Interfaces (Repository, validation)
 │   │   │
@@ -503,7 +510,7 @@ Blockchain-GRPC/
 │   │   │   ├── mod.rs
 │   │   │   ├── services/
 │   │   │   │   ├── mod.rs
-│   │   │   │   ├── blockchain_service.rs  # ALL request handling lives here
+│   │   │   │   ├── ledger_service.rs  # ALL request handling lives here
 │   │   │   │   └── validation_service.rs  # Validation strategies
 │   │   │   └── use_cases/         # ⚠ not wired into any RPC (see note below)
 │   │   │       ├── mod.rs
@@ -513,7 +520,7 @@ Blockchain-GRPC/
 │   │   ├── infrastructure/        # External systems
 │   │   │   ├── mod.rs
 │   │   │   ├── grpc/
-│   │   │   │   ├── mod.rs         # tonic::include_proto!("blockchain")
+│   │   │   │   ├── mod.rs         # tonic::include_proto!("ledger")
 │   │   │   │   └── server.rs      # tonic trait impl — one-line delegations
 │   │   │   └── persistence/
 │   │   │       ├── mod.rs
@@ -556,7 +563,7 @@ Blockchain-GRPC/
 ├── .cargo/                        # Rust build config
 │   └── config.toml                # The profiles that actually take effect
 │
-└── data/blockchain/               # RocksDB files (created at runtime, gitignored)
+└── data/ledger/               # RocksDB files (created at runtime, gitignored)
 ```
 
 ### Things the layout no longer contains
@@ -584,11 +591,11 @@ Two more traps worth knowing before you read further:
   [.cargo/config.toml](../.cargo/config.toml).
 - **The use cases are dead code at runtime.** `AddBlockUseCase`, `VerifyGraphsUseCase` and
   `ValidationService` are not wired into any RPC; the gRPC path goes straight to
-  `BlockchainServiceImpl`. Changing them affects nothing in a running server.
+  `LedgerServiceImpl`. Changing them affects nothing in a running server.
 
 ### Understanding Each Component
 
-#### code/proto/blockchain.proto
+#### code/proto/ledger.proto
 **Purpose:** Define the API contract
 
 This file is the **source of truth** for the entire API. Everything else is generated from it.
@@ -596,7 +603,7 @@ This file is the **source of truth** for the entire API. Everything else is gene
 **Key sections:**
 ```protobuf
 // Define a service (collection of methods)
-service BlockchainService {
+service LedgerService {
     rpc AddBlock(AddBlockRequest) returns (AddBlockResponse);
     // ... more methods
 }
@@ -631,7 +638,7 @@ pub struct Block {
     pub data: String,           // Actual content
     pub nonce: u64,             // Proof of work
     pub height: u64,            // Position in chain
-    pub graph_id: String,       // Which blockchain
+    pub graph_id: String,       // Which graph
     pub cross_references: Vec<String>, // Links to other graphs
 }
 ```
@@ -643,20 +650,20 @@ pub struct Block {
 - `mine_block()` - Perform proof of work
 - `is_valid()` - Verify block integrity
 
-**graph.rs - The Blockchain:**
+**graph.rs - The Chain:**
 ```rust
-pub struct BlockchainGraph {
+pub struct LedgerGraph {
     pub id: String,              // Unique identifier
     pub graph_type: GraphType,   // Transaction, Identity, etc.
     pub description: String,     // Human-readable purpose
     pub created_at: i64,         // Creation timestamp
     pub difficulty: usize,       // Proof of work difficulty
-    pub chain: Vec<Block>,       // The actual blockchain
+    pub chain: Vec<Block>,       // The actual chain of blocks
 }
 ```
 
 **Key methods:**
-- `new()` - Create new blockchain with genesis block
+- `new()` - Create new graph with genesis block
 - `add_block()` - Add and validate new block
 - `is_valid()` - Verify entire chain integrity
 - `validate_cross_references()` - Check links to other graphs
@@ -665,7 +672,7 @@ pub struct BlockchainGraph {
 ```rust
 // Repository pattern - how to store/retrieve data
 #[async_trait]
-pub trait BlockchainRepository: Send + Sync {
+pub trait LedgerRepository: Send + Sync {
     async fn save_block(&self, graph_id: &str, block: &Block) 
         -> Result<(), Box<dyn Error>>;
     async fn get_block(&self, graph_id: &str, hash: &str) 
@@ -677,7 +684,7 @@ pub trait BlockchainRepository: Send + Sync {
 #### code/src/application/
 **Purpose:** Orchestrate business logic and coordinate between layers
 
-**blockchain_service.rs - The Orchestrator:**
+**ledger_service.rs - The Orchestrator:**
 
 This is where the magic happens. It:
 1. Receives requests from gRPC layer
@@ -725,7 +732,7 @@ pub async fn handle_add_block(&self, request: AddBlockRequest)
 ```rust
 // Thin wrapper that forwards requests to application service
 #[tonic::async_trait]
-impl BlockchainService for BlockchainServiceImpl {
+impl LedgerService for LedgerServiceImpl {
     async fn add_block(&self, request: Request<AddBlockRequest>) 
         -> Result<Response<AddBlockResponse>, Status> {
         
@@ -738,9 +745,9 @@ impl BlockchainService for BlockchainServiceImpl {
 **persistence/repository.rs - Data Storage:**
 ```rust
 // Implements the Repository trait using RocksDB
-pub struct BlockchainRepositoryImpl {
+pub struct LedgerRepositoryImpl {
     db: Arc<RocksDbAdapter>,  // Database connection
-    cache: Arc<RwLock<HashMap<String, BlockchainGraph>>>, // Memory cache
+    cache: Arc<RwLock<HashMap<String, LedgerGraph>>>, // Memory cache
 }
 
 // Key generation for storage
@@ -762,7 +769,7 @@ Let's trace what happens when a client adds a new block:
 
 **Using gRPC (Rust client):**
 ```rust
-let mut client = BlockchainServiceClient::connect("http://localhost:50051").await?;
+let mut client = LedgerServiceClient::connect("http://localhost:50051").await?;
 
 let request = AddBlockRequest {
     graph_id: "transactions".to_string(),
@@ -802,7 +809,7 @@ async fn add_block(&self, request: Request<AddBlockRequest>)
 
 #### Step 3: Application Service Processes
 
-**Application Service (application/services/blockchain_service.rs):**
+**Application Service (application/services/ledger_service.rs):**
 
 ```rust
 pub async fn handle_add_block(&self, request: AddBlockRequest) 
@@ -1066,7 +1073,7 @@ AddBlockResponse {
 ┌──────────────────────────────────────────┐
 │      APPLICATION LAYER                   │
 │  ┌────────────────────────────────────┐  │
-│  │ BlockchainServiceImpl              │  │
+│  │ LedgerServiceImpl              │  │
 │  │   - Get graph from cache/DB        │  │
 │  │   - Validate business rules        │  │
 │  │   - Coordinate operations          │  │
@@ -1077,7 +1084,7 @@ AddBlockResponse {
 ┌──────────────────────────────────────────┐
 │      DOMAIN LAYER                        │
 │  ┌────────────────────────────────────┐  │
-│  │ Block & BlockchainGraph            │  │
+│  │ Block & LedgerGraph            │  │
 │  │   - Create block                    │  │
 │  │   - Calculate hash                  │  │
 │  │   - Mine (Proof of Work)            │  │
@@ -1089,7 +1096,7 @@ AddBlockResponse {
 ┌──────────────────────────────────────────┐
 │      APPLICATION LAYER                   │
 │  ┌────────────────────────────────────┐  │
-│  │ BlockchainServiceImpl              │  │
+│  │ LedgerServiceImpl              │  │
 │  │   - Block validated                 │  │
 │  │   - Ready to persist                │  │
 │  └──────────────┬─────────────────────┘  │
@@ -1099,7 +1106,7 @@ AddBlockResponse {
 ┌──────────────────────────────────────────┐
 │      INFRASTRUCTURE LAYER                │
 │  ┌────────────────────────────────────┐  │
-│  │ BlockchainRepository               │  │
+│  │ LedgerRepository               │  │
 │  │   - Serialize block                 │  │
 │  │   - Save to RocksDB                 │  │
 │  │   - Update indices                  │  │
@@ -1165,7 +1172,7 @@ pub struct Block {
     data: String,              // "..." - Actual content
     nonce: u64,                // 87543 - Proof of work nonce
     height: u64,               // 42 - Position in chain
-    graph_id: String,          // "transactions" - Which blockchain
+    graph_id: String,          // "transactions" - Which graph
     cross_references: Vec<String>, // ["hash1", "hash2"] - Links to other graphs
 }
 ```
@@ -1245,14 +1252,14 @@ assert!(hash.starts_with("00"));
 assert!(previous_hash == parent_block.hash);
 ```
 
-### Component 2: The Blockchain Graph
+### Component 2: The Ledger Graph
 
 **What is a Graph?**
-A complete blockchain dedicated to one purpose.
+A complete hash chain dedicated to one purpose.
 
 **Structure:**
 ```rust
-pub struct BlockchainGraph {
+pub struct LedgerGraph {
     id: String,              // "transactions"
     graph_type: GraphType,   // GraphType::Transaction
     description: String,     // "Financial transactions"
@@ -1349,7 +1356,7 @@ Block {
 
 **Validation:**
 ```rust
-pub fn validate_cross_references(&self, other_graphs: &HashMap<String, BlockchainGraph>) 
+pub fn validate_cross_references(&self, other_graphs: &HashMap<String, LedgerGraph>) 
     -> Result<(), String> {
     
     for block in &self.chain {
@@ -1393,7 +1400,7 @@ Separates business logic from data storage.
 **The Interface (Trait):**
 ```rust
 #[async_trait]
-pub trait BlockchainRepository: Send + Sync {
+pub trait LedgerRepository: Send + Sync {
     // Block operations
     async fn save_block(&self, graph_id: &str, block: &Block) 
         -> Result<(), Box<dyn Error>>;
@@ -1405,24 +1412,24 @@ pub trait BlockchainRepository: Send + Sync {
         -> Result<Option<Block>, Box<dyn Error>>;
     
     // Graph operations
-    async fn save_graph(&self, graph: &BlockchainGraph) 
+    async fn save_graph(&self, graph: &LedgerGraph) 
         -> Result<(), Box<dyn Error>>;
     
     async fn list_graphs(&self) 
-        -> Result<Vec<BlockchainGraph>, Box<dyn Error>>;
+        -> Result<Vec<LedgerGraph>, Box<dyn Error>>;
 }
 ```
 
 **Implementation:**
 ```rust
-pub struct BlockchainRepositoryImpl {
+pub struct LedgerRepositoryImpl {
     db: Arc<RocksDbAdapter>,              // Database connection
-    cache: Arc<RwLock<HashMap<String, BlockchainGraph>>>,  // Memory cache
+    cache: Arc<RwLock<HashMap<String, LedgerGraph>>>,  // Memory cache
 }
 
 // Implements the trait
 #[async_trait]
-impl BlockchainRepository for BlockchainRepositoryImpl {
+impl LedgerRepository for LedgerRepositoryImpl {
     async fn save_block(&self, graph_id: &str, block: &Block) 
         -> Result<(), Box<dyn Error>> {
         
@@ -1465,11 +1472,11 @@ impl BlockchainRepository for BlockchainRepositoryImpl {
 **Usage in Application:**
 ```rust
 // Application layer doesn't know about RocksDB!
-pub struct BlockchainServiceImpl {
-    repository: Arc<dyn BlockchainRepository>,  // ← Trait, not concrete type!
+pub struct LedgerServiceImpl {
+    repository: Arc<dyn LedgerRepository>,  // ← Trait, not concrete type!
 }
 
-impl BlockchainServiceImpl {
+impl LedgerServiceImpl {
     pub async fn some_method(&self) {
         // Use repository through trait interface
         let block = self.repository.get_block("transactions", "hash").await?;
@@ -1499,7 +1506,7 @@ This project uses **Clean Architecture** principles:
 
 **What's here:**
 - `Block` - Block entity and validation
-- `BlockchainGraph` - Chain logic
+- `LedgerGraph` - Chain logic
 - `Transaction` - Transaction models
 - `Traits` - Interfaces (contracts)
 
@@ -1526,7 +1533,7 @@ impl Block {
 - Depends on abstractions (traits), not concrete types
 
 **What's here:**
-- `BlockchainServiceImpl` - Main service
+- `LedgerServiceImpl` - Main service
 - `ValidationService` - Validation coordination
 - Use cases - Specific operations
 
@@ -1571,12 +1578,12 @@ pub async fn handle_add_block(&self, request: AddBlockRequest)
 **Example:**
 ```rust
 // Implements the Repository trait (from domain)
-pub struct BlockchainRepositoryImpl {
+pub struct LedgerRepositoryImpl {
     db: Arc<RocksDbAdapter>,  // External dependency
 }
 
 #[async_trait]
-impl BlockchainRepository for BlockchainRepositoryImpl {
+impl LedgerRepository for LedgerRepositoryImpl {
     async fn save_block(&self, graph_id: &str, block: &Block) 
         -> Result<(), Box<dyn Error>> {
         
@@ -1624,7 +1631,7 @@ Domain DEPENDS ON NOTHING (pure business logic)
 ┌─────────────────────────────────────────────────────────┐
 │ APPLICATION LAYER (Orchestration)                       │
 │                                                          │
-│ blockchain_service.rs:                                  │
+│ ledger_service.rs:                                  │
 │   async fn handle_add_block(request) {                  │
 │       let graph = get_graph(request.graph_id);          │
 │       let block = Block::new(...);  ────────────────┐   │
@@ -1649,7 +1656,7 @@ Domain DEPENDS ON NOTHING (pure business logic)
 │   }                                                      │
 │                                                          │
 │ graph.rs:                                               │
-│   impl BlockchainGraph {                                │
+│   impl LedgerGraph {                                │
 │       pub fn add_block(&mut self, block) -> Result {    │
 │           // Validate                                    │
 │           // Mine                                        │
@@ -1695,7 +1702,7 @@ This guide stops at the architecture. Here is where each remaining topic actuall
 | --- | --- |
 | Layer design, RocksDB key schema, component responsibilities | [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) |
 | Endpoint-by-endpoint API reference | [docs/API.md](../docs/API.md) |
-| Blockchain data structures, in depth | [docs/ESTRUTURA_DE_DADOS_BLOCKCHAIN.md](../docs/ESTRUTURA_DE_DADOS_BLOCKCHAIN.md) (pt-BR) |
+| Ledger data structures, in depth | [docs/ESTRUTURA_DE_DADOS_LEDGER.md](../docs/ESTRUTURA_DE_DADOS_LEDGER.md) (pt-BR) |
 | How this compares to Hyperledger Fabric | [docs/HYPERLEDGER_FABRIC_PARALLEL.md](../docs/HYPERLEDGER_FABRIC_PARALLEL.md) |
 | Build tuning and troubleshooting | [docs/BUILD_OPTIMIZATION.md](../docs/BUILD_OPTIMIZATION.md), [docs/BUILD_TROUBLESHOOTING.md](../docs/BUILD_TROUBLESHOOTING.md) |
 | Contributing conventions | [docs/CONTRIBUTING.md](../docs/CONTRIBUTING.md) |
@@ -1705,7 +1712,7 @@ This guide stops at the architecture. Here is where each remaining topic actuall
 Two post-mortems in `docs/` document mistakes that are easy to reintroduce. Read them before
 touching the service layer:
 
-- **[docs/BUG_FIX_HASH_LINKAGE.md](../docs/BUG_FIX_HASH_LINKAGE.md)** — `BlockchainGraph::add_block`
+- **[docs/BUG_FIX_HASH_LINKAGE.md](../docs/BUG_FIX_HASH_LINKAGE.md)** — `LedgerGraph::add_block`
   mines in place and *returns* the mined block. Persisting the pre-mining value silently breaks hash
   linkage. Always save what `add_block` gives back.
 - **[docs/BUG_FIX_GRAPH_CREATION.md](../docs/BUG_FIX_GRAPH_CREATION.md)** — holding the graph-cache
@@ -1716,19 +1723,19 @@ touching the service layer:
 
 Everything in this guide assumes you know these. Collected here for reference:
 
-1. **Run cargo from the repository root.** `config.json` and `./data/blockchain` are relative to the
+1. **Run cargo from the repository root.** `config.json` and `./data/ledger` are relative to the
    working directory; running from `code/` creates a second config and a second database.
-2. **`cargo build` needs `--bin blockchain-grpc`.** The orphan `[[bin]] http_proxy` in
+2. **`cargo build` needs `--bin ledger-grpc`.** The orphan `[[bin]] http_proxy` in
    [code/Cargo.toml](../code/Cargo.toml) points at a file that does not exist. The same applies to
    `cargo clippy`; `cargo test` is unaffected.
 3. **Two sources of truth per request.** Some RPCs read the in-memory cache, others read RocksDB. A
    graph present on disk but absent from the cache answers "Graph not found" until the server restarts.
-4. **`BlockchainGraph.chain` is `#[serde(skip)]`.** Persisted graph metadata never contains blocks;
+4. **`LedgerGraph.chain` is `#[serde(skip)]`.** Persisted graph metadata never contains blocks;
    they are stored individually and reassembled by `load_blocks()`.
-5. **Difficulty is hardcoded to `2`** in `handle_create_graph`. `blockchain.default_difficulty` and
+5. **Difficulty is hardcoded to `2`** in `handle_create_graph`. `ledger.default_difficulty` and
    `max_block_size` in [config.json](../config.json) are read into `Settings` but never used.
 6. **Domain failures return `Ok(Response)` with `success: false`**, not `Err(Status)`.
-7. **The use cases are not wired to anything.** Change `BlockchainServiceImpl` or `BlockchainGraph`
+7. **The use cases are not wired to anything.** Change `LedgerServiceImpl` or `LedgerGraph`
    instead.
 8. **libclang and protoc are hard build requirements** on every platform, Windows included — they
    come from the `rocksdb` and `tonic-build` dependency chains.
@@ -1737,7 +1744,7 @@ Everything in this guide assumes you know these. Collected here for reference:
 
 If you are looking for a way in, these are real gaps rather than invented exercises:
 
-- Wire `blockchain.default_difficulty` from the config into `handle_create_graph` instead of the
+- Wire `ledger.default_difficulty` from the config into `handle_create_graph` instead of the
   hardcoded `2`.
 - Enforce `max_block_size` on incoming `AddBlock` data.
 - Delete the orphan `[[bin]]` block and the unused `axum`/`tower`/`hyper`/`http-body-util`

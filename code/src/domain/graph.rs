@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use super::Block;
 
-/// Types of blockchain graphs for different data responsibilities
+/// Types of ledger graphs for different data responsibilities
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Hash)]
 pub enum GraphType {
     Transaction, // Financial transactions
@@ -36,10 +36,10 @@ impl GraphType {
     }
 }
 
-/// Represents a blockchain graph - a separate blockchain for specific data type
+/// Represents a ledger graph - a separate ledger for specific data type
 /// Each graph maintains its own chain while cross-referencing others
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct BlockchainGraph {
+pub struct LedgerGraph {
     pub id: String,
     pub graph_type: GraphType,
     pub description: String,
@@ -49,8 +49,8 @@ pub struct BlockchainGraph {
     pub chain: Vec<Block>, // In-memory cache, not persisted
 }
 
-impl BlockchainGraph {
-    /// Creates a new blockchain graph (Factory Method Pattern)
+impl LedgerGraph {
+    /// Creates a new ledger graph (Factory Method Pattern)
     pub fn new(id: String, graph_type: GraphType, description: String, difficulty: usize) -> Self {
         let genesis = Block::genesis(id.clone());
 
@@ -140,7 +140,7 @@ impl BlockchainGraph {
     /// Validates cross-references with other graphs
     pub fn validate_cross_references(
         &self,
-        other_graphs: &HashMap<String, BlockchainGraph>,
+        other_graphs: &HashMap<String, LedgerGraph>,
     ) -> Result<(), String> {
         for block in &self.chain {
             for cross_ref in &block.cross_references {
@@ -176,10 +176,10 @@ mod tests {
 
     #[test]
     fn test_graph_creation() {
-        let graph = BlockchainGraph::new(
+        let graph = LedgerGraph::new(
             "test_graph".to_string(),
             GraphType::Transaction,
-            "Test blockchain".to_string(),
+            "Test ledger".to_string(),
             2,
         );
 
@@ -190,7 +190,7 @@ mod tests {
 
     #[test]
     fn test_add_block() {
-        let mut graph = BlockchainGraph::new(
+        let mut graph = LedgerGraph::new(
             "test_graph".to_string(),
             GraphType::Transaction,
             "Test".to_string(),
@@ -213,7 +213,7 @@ mod tests {
 
     #[test]
     fn test_invalid_previous_hash() {
-        let mut graph = BlockchainGraph::new(
+        let mut graph = LedgerGraph::new(
             "test_graph".to_string(),
             GraphType::Transaction,
             "Test".to_string(),

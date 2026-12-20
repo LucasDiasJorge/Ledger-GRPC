@@ -1,4 +1,4 @@
-# Blockchain gRPC
+# Ledger gRPC
 
 ![Rust](https://img.shields.io/badge/rust-%23000000.svg?style=for-the-badge&logo=rust&logoColor=white)
 ![gRPC](https://img.shields.io/badge/gRPC-4285F4?style=for-the-badge&logo=google&logoColor=white)
@@ -6,7 +6,7 @@
 ![RocksDB](https://img.shields.io/badge/RocksDB-1D4ED8?style=for-the-badge)
 ![Cargo](https://img.shields.io/badge/Cargo-%23dea584.svg?style=for-the-badge&logo=rust&logoColor=white)
 
-> README definitivo para dominar Rust em camadas: comece pelos fundamentos, avance para arquitetura profissional e aplique tudo no projeto `Blockchain-GRPC`.
+> README definitivo para dominar Rust em camadas: comece pelos fundamentos, avance para arquitetura profissional e aplique tudo no projeto `Ledger-GRPC`.
 
 ## 🧭 Índice
 
@@ -32,7 +32,7 @@
 
 ## 🚀 Visão Geral do Projeto
 
-- Blockchain multi-grafo escrita em Rust, com interface gRPC e arquitetura de domínio explícita.
+- Ledger multi-grafo (cadeias de blocos com evidência de adulteração) escrito em Rust, com interface gRPC e arquitetura de domínio explícita.
 - Modulagem em camadas: `domain` (regras puras), `application` (orquestração), `infrastructure` (gRPC + storage), `config` (configurações).
 - Persistência durável com RocksDB, serialização binária e validação cruzada entre grafos.
 - Servidor assíncrono com `tokio`/`tonic`, prontos para workloads de alta concorrência.
@@ -49,14 +49,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     )
     .init();
 
-  tracing::info!("🔗 Starting Blockchain gRPC Service");
+  tracing::info!("🔗 Starting Ledger gRPC Service");
 
   let settings = Settings::load("config.json")?;
   let db = Arc::new(RocksDbAdapter::new(&settings.storage.data_dir)?);
-  let repository = Arc::new(BlockchainRepositoryImpl::new(db));
-  let service = Arc::new(BlockchainServiceImpl::new(repository));
+  let repository = Arc::new(LedgerRepositoryImpl::new(db));
+  let service = Arc::new(LedgerServiceImpl::new(repository));
   service.initialize().await?;
-  blockchain_grpc::start_grpc_server(service, settings.server_address()).await?;
+  ledger_grpc::start_grpc_server(service, settings.server_address()).await?;
   Ok(())
 }
 ```
@@ -80,7 +80,7 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 
 ```
 .
-├── code/                 # Crate Rust principal (blockchain-grpc)
+├── code/                 # Crate Rust principal (ledger-grpc)
 │   ├── src/              # Código de domínio, aplicação, infraestrutura e config
 │   ├── tests/            # Testes de integração async
 │   ├── examples/         # Exemplos (ex.: client gRPC)
@@ -99,9 +99,9 @@ curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh
 ### Roteiro de estudo da estrutura
 
 1. Abra `src/lib.rs` e observe os `pub use` que definem a API pública.
-2. Percorra `src/domain` para entender modelos (`Block`, `BlockchainGraph`) e contratos (`BlockchainRepository`).
-3. Estude `src/application/services/blockchain_service.rs` para ver orquestração com `RwLock`.
-4. Explore `src/infrastructure/grpc/server.rs` e o código gerado em `src/infrastructure/grpc/blockchain`.
+2. Percorra `src/domain` para entender modelos (`Block`, `LedgerGraph`) e contratos (`LedgerRepository`).
+3. Estude `src/application/services/ledger_service.rs` para ver orquestração com `RwLock`.
+4. Explore `src/infrastructure/grpc/server.rs` e o código gerado em `src/infrastructure/grpc/ledger`.
 5. Inspecione `build.rs` para entender geração de código a partir do `.proto`.
 
 ## 🧠 Mapa Intensivo de Estudos
@@ -158,7 +158,7 @@ pub fn new(previous_hash: String, data: String, graph_id: String, height: u64, c
 
 ### 5. Borrowing e referências
 - `&T` permite leitura concorrente; `&mut T` garante exclusividade de escrita.
-- `BlockchainGraph::get_latest_block` devolve `Option<&Block>`, evitando cópias.
+- `LedgerGraph::get_latest_block` devolve `Option<&Block>`, evitando cópias.
 
 ### 6. `Option` e `Result`
 - Use `match`, `if let` ou os métodos `map`, `unwrap_or` para manipular.
@@ -177,7 +177,7 @@ pub fn new(previous_hash: String, data: String, graph_id: String, height: u64, c
 - `Block::mine_block` demonstra método que modifica estado interno com `&mut self`.
 
 ### 10. Traits como interfaces
-- `BlockchainRepository` usa `async_trait` garantindo assinatura assíncrona uniforme.
+- `LedgerRepository` usa `async_trait` garantindo assinatura assíncrona uniforme.
 - Traits podem herdar `Send + Sync` para segurança em threads.
 
 ### 11. Generics e tipos associados
@@ -205,7 +205,7 @@ pub fn new(previous_hash: String, data: String, graph_id: String, height: u64, c
 - Integre com `tracing-subscriber` e exportadores OpenTelemetry para observabilidade distribuída.
 
 ### 17. Serialização com `serde`
-- `#[derive(Serialize, Deserialize)]` em `Block`, `BlockchainGraph`, `Settings`.
+- `#[derive(Serialize, Deserialize)]` em `Block`, `LedgerGraph`, `Settings`.
 - `serde_json` carrega/salva configs; `bincode` pode ser usado para persistir dados binários compactos.
 
 ### 18. Crates externos e versionamento
@@ -229,7 +229,7 @@ pub fn new(previous_hash: String, data: String, graph_id: String, height: u64, c
 - Entenda que `&[u8]` inclui ponteiro + tamanho, evitando `strlen` em runtime.
 
 ### 23. Coleções standard (`Vec`, `HashMap`, `BTreeMap`)
-- `HashMap<String, BlockchainGraph>` armazena grafos carregados em memória.
+- `HashMap<String, LedgerGraph>` armazena grafos carregados em memória.
 - Use `entry` API para inserções condicionais e `retain` para limpeza eficiente.
 
 ### 24. Guards e pattern matching avançado
@@ -253,7 +253,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
   tonic_build::configure()
     .build_server(true)
     .build_client(true)
-    .compile(&["proto/blockchain.proto"], &["proto"])?;
+    .compile(&["proto/ledger.proto"], &["proto"])?;
   Ok(())
 }
 ```
@@ -280,25 +280,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ## 🧬 Tipos Compostos, Iteradores e Closures
 
 - `Vec<T>` é coleção básica; usada para armazenar cadeia de blocos em memória (`Vec<Block>`).
-- `HashMap` guarda grafos carregados (`HashMap<String, BlockchainGraph>` em `BlockchainServiceImpl`).
+- `HashMap` guarda grafos carregados (`HashMap<String, LedgerGraph>` em `LedgerServiceImpl`).
 - Iteradores (`iter`, `map`, `filter`, `collect`) deixam código declarativo e eficiente.
 - Closures com `move` são úteis ao criar tasks: `tokio::spawn(async move { ... })`.
 
 ## 🧩 Traits, Generics e Padrões de Projeto
 
-- **Repository Pattern**: `BlockchainRepository` abstrai detalhes de persistência.
+- **Repository Pattern**: `LedgerRepository` abstrai detalhes de persistência.
 - **Strategy Pattern**: `ValidationStrategy` (extensível) para validações alternativas.
-- **Factory Method**: `Block::new` e `BlockchainGraph::new` retornam objetos prontos.
+- **Factory Method**: `Block::new` e `LedgerGraph::new` retornam objetos prontos.
 - **Adapter Pattern**: `RocksDbAdapter` encapsula bibliotecas externas.
-- **Dependency Injection**: passada por `Arc<dyn Trait>` no construtor de `BlockchainServiceImpl`.
+- **Dependency Injection**: passada por `Arc<dyn Trait>` no construtor de `LedgerServiceImpl`.
 
 ```rust
-pub struct BlockchainServiceImpl {
-  repository: Arc<dyn BlockchainRepository>,
-  graphs: Arc<RwLock<HashMap<String, BlockchainGraph>>>,
+pub struct LedgerServiceImpl {
+  repository: Arc<dyn LedgerRepository>,
+  graphs: Arc<RwLock<HashMap<String, LedgerGraph>>>,
 }
 
-impl BlockchainServiceImpl {
+impl LedgerServiceImpl {
   pub async fn initialize(&self) -> Result<(), Box<dyn std::error::Error>> {
     let graphs = self.repository.list_graphs().await?;
     let mut graph_map = self.graphs.write().await;
@@ -317,14 +317,14 @@ impl BlockchainServiceImpl {
 ## ⚙️ Concorrência, Async e gRPC
 
 - `tokio` fornece runtime cooperativo; tasks são agendadas no mesmo thread pool.
-- `tonic` gera server/client gRPC; código gerado fica em `src/infrastructure/grpc/blockchain`.
+- `tonic` gera server/client gRPC; código gerado fica em `src/infrastructure/grpc/ledger`.
 - `#[tonic::async_trait]` simplifica implementação de interfaces gRPC.
 - `Arc<RwLock<_>>` gerencia estado compartilhado entre requisições (`graphs` em memória).
-- Fluxo típico: request gRPC → `BlockchainServiceImpl` → camada de domínio → persistência.
+- Fluxo típico: request gRPC → `LedgerServiceImpl` → camada de domínio → persistência.
 
 ```rust
 #[tonic::async_trait]
-impl BlockchainService for BlockchainServiceImpl {
+impl LedgerService for LedgerServiceImpl {
   async fn add_block(&self, request: Request<AddBlockRequest>) -> Result<Response<AddBlockResponse>, Status> {
     let req = request.into_inner();
     self.handle_add_block(req).await
@@ -339,7 +339,7 @@ impl BlockchainService for BlockchainServiceImpl {
 ## 💾 Persistência, Serialização e RocksDB
 
 - `RocksDbAdapter` encapsula operações de baixo nível (`put`, `get`, `get_keys_with_prefix`).
-- Armazenamento organizado por prefixos (`graph:{id}`, `block:{graph}:{height}`) em `BlockchainRepositoryImpl`.
+- Armazenamento organizado por prefixos (`graph:{id}`, `block:{graph}:{height}`) em `LedgerRepositoryImpl`.
 - Serialização típica com `bincode` (opcional) e `serde_json` para configs.
 - Batch writes (`WriteBatch`) garantem atomicidade para múltiplos registros.
 
@@ -359,17 +359,17 @@ pub fn get_keys_with_prefix(&self, prefix: &str) -> Result<Vec<String>, Box<dyn 
 
 ## 🔁 Fluxo gRPC ponta a ponta
 
-1. **Protobuf** (`proto/blockchain.proto`): define mensagens e serviços.
+1. **Protobuf** (`proto/ledger.proto`): define mensagens e serviços.
 2. **build.rs**: executa `tonic_build::compile`, gerando código client/server.
 3. **Servidor** (`infrastructure/grpc/server.rs`): implementa trait gRPC gerado.
-4. **Service Layer** (`application/services/blockchain_service.rs`): orquestra operações.
-5. **Domain**: `Block`, `BlockchainGraph`, validações e regras de negócio.
-6. **Persistence**: `BlockchainRepositoryImpl` salva e busca dados em RocksDB.
+4. **Service Layer** (`application/services/ledger_service.rs`): orquestra operações.
+5. **Domain**: `Block`, `LedgerGraph`, validações e regras de negócio.
+6. **Persistence**: `LedgerRepositoryImpl` salva e busca dados em RocksDB.
 
 Fluxo `AddBlock` resumido:
 
 ```
-client gRPC → AddBlockRequest → BlockchainServiceImpl::handle_add_block
+client gRPC → AddBlockRequest → LedgerServiceImpl::handle_add_block
 → carrega último bloco → cria novo Block → minera → salva em RocksDB → retorna AddBlockResponse
 ```
 
@@ -394,7 +394,7 @@ client gRPC → AddBlockRequest → BlockchainServiceImpl::handle_add_block
 ```rust
 #[tokio::test]
 async fn test_block_creation_and_validation() {
-  let mut graph = BlockchainGraph::new("test".into(), GraphType::Transaction, "Test graph".into(), 2);
+  let mut graph = LedgerGraph::new("test".into(), GraphType::Transaction, "Test graph".into(), 2);
   let block1 = Block::new(graph.get_latest_block().unwrap().hash.clone(), "First block".into(), "test".into(), 1, vec![]);
   graph.add_block(block1).unwrap();
   assert!(graph.is_valid());
@@ -405,7 +405,7 @@ async fn test_block_creation_and_validation() {
 
 1. **Structs enriquecidas**: troque `String` por tipos mais específicos (ex.: `serde_json::Value`) em `Block::data` e ajuste serialização.
 2. **Validação customizada**: implemente `ValidationStrategy` garantindo diferença mínima de timestamp entre blocos.
-3. **Repository in-memory**: crie implementações de teste para `BlockchainRepository` usando `DashMap` e injete em `BlockchainServiceImpl`.
+3. **Repository in-memory**: crie implementações de teste para `LedgerRepository` usando `DashMap` e injete em `LedgerServiceImpl`.
 4. **Batch gRPC**: adicione `rpc AddBlocks(AddBlocksRequest)` no `.proto`, gere código e implemente fluxo completo.
 5. **Observabilidade**: adicione `tracing::instrument` às funções críticas e exporte spans para visualizar em Jaeger.
 6. **Proof of Work adaptativa**: implemente trait `ProofOfWork` com ajuste dinâmico de dificuldade baseado em tempo médio de mineração.
@@ -416,10 +416,10 @@ async fn test_block_creation_and_validation() {
 
 ## 🧭 Diagnóstico e Debug
 
-- Habilite logs detalhados: `RUST_LOG=blockchain_grpc=debug cargo run`.
+- Habilite logs detalhados: `RUST_LOG=ledger_grpc=debug cargo run`.
 - Use `cargo expand` para inspecionar macros (`cargo install cargo-expand`).
 - Profiler: `perf` (Linux) ou `Instruments` (macOS) para analisar uso de CPU.
-- Debug com `lldb`/`gdb`: `rust-gdb target/debug/blockchain-grpc`.
+- Debug com `lldb`/`gdb`: `rust-gdb target/debug/ledger-grpc`.
 - Inspecione RocksDB com `rocksdb::Iterator` ou ferramentas CLI (`ldb` bundled com RocksDB).
 - **Build errors**: consulte [BUILD_TROUBLESHOOTING.md](docs/BUILD_TROUBLESHOOTING.md) para soluções de problemas de compilação comuns.
 
@@ -432,15 +432,15 @@ async fn test_block_creation_and_validation() {
 - [ ] Experimentar `RUST_LOG=debug` e mapear mensagens emitidas.
 - [ ] Implementar pelo menos um laboratório guiado e documentar resultado.
 - [ ] Gerar documentação (`cargo doc --open`) e navegar nos módulos.
-- [ ] Criar binário customizado em `src/bin/` que consuma `BlockchainServiceImpl` diretamente.
+- [ ] Criar binário customizado em `src/bin/` que consuma `LedgerServiceImpl` diretamente.
 
 ## ❓ Perguntas Frequentes
 
 - **Preciso entender lifetimes explícitos agora?** Não imediatamente; este projeto usa principalmente lifetimes implícitas. Ao editar APIs que retornam referências, revise o capítulo 10 do Rust Book.
 - **Posso usar `Arc<Mutex<T>>` em vez de `RwLock`?** Sim, mas `RwLock` oferece ganho quando há muito mais leituras que escritas, como neste caso.
 - **Como regenerar o código gRPC?** Basta rodar `cargo build` ou `cargo check`; `build.rs` cuida da compilação do protobuf automaticamente.
-- **Onde ficam os dados físicos?** Por padrão em `./data/blockchain` (configurável via `config.json`).
-- **Como criar um cliente Rust gRPC?** Ative `build_client(true)` (já habilitado) e use os tipos gerados em `infrastructure::grpc::blockchain::blockchain_service_client`.
+- **Onde ficam os dados físicos?** Por padrão em `./data/ledger` (configurável via `config.json`).
+- **Como criar um cliente Rust gRPC?** Ative `build_client(true)` (já habilitado) e use os tipos gerados em `infrastructure::grpc::ledger::ledger_service_client`.
 - **Posso executar no Windows?** Sim; use PowerShell, configure `protoc` e compile normalmente (`cargo run`). Para scripts shell, utilize WSL2.
 
 ## 📗 Glossário de Rust

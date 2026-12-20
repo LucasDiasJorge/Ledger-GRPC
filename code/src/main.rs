@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
-use blockchain_grpc::{BlockchainServiceImpl, Settings};
-use blockchain_grpc::infrastructure::persistence::{BlockchainRepositoryImpl, RocksDbAdapter};
+use ledger_grpc::{LedgerServiceImpl, Settings};
+use ledger_grpc::infrastructure::persistence::{LedgerRepositoryImpl, RocksDbAdapter};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -13,7 +13,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         )
         .init();
 
-    tracing::info!("🔗 Starting Blockchain gRPC Service");
+    tracing::info!("🔗 Starting Ledger gRPC Service");
 
     // Load settings
     let settings = Settings::load("config.json")?;
@@ -25,17 +25,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     tracing::info!("💾 Storage initialized at {}", settings.storage.data_dir);
 
     // Initialize repository
-    let repository = Arc::new(BlockchainRepositoryImpl::new(db));
+    let repository = Arc::new(LedgerRepositoryImpl::new(db));
 
     // Initialize service
-    let service = Arc::new(BlockchainServiceImpl::new(repository));
+    let service = Arc::new(LedgerServiceImpl::new(repository));
     service.initialize().await?;
 
     tracing::info!("✅ Service initialized successfully");
 
     // Start gRPC server
     let addr = settings.server_address();
-    blockchain_grpc::start_grpc_server(service, addr).await?;
+    ledger_grpc::start_grpc_server(service, addr).await?;
 
     Ok(())
 }

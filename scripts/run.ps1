@@ -74,7 +74,7 @@ function Ensure-Binary([string]$name, [bool]$preferRelease, [bool]$noRebuild) {
 }
 
 # Nome dos binários conforme Cargo.toml
-$mainBin = "blockchain-grpc"
+$mainBin = "ledger-grpc"
 $proxyBin = "http_proxy"
 
 $preferRelease = [bool]$Release

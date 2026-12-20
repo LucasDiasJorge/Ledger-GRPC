@@ -1,11 +1,11 @@
 # Quick Start Guide
 
-A multi-graph blockchain service written in Rust, exposed over gRPC (tonic) and persisted in
+A multi-graph tamper-evident ledger service written in Rust, exposed over gRPC (tonic) and persisted in
 RocksDB. Several independent chains ("graphs") live in one process, each with its own genesis
 block and Proof-of-Work chain, cross-referencing each other's block hashes.
 
 > **Run every command from the repository root.** The workspace root holds `config.json` and the
-> `./data/blockchain` RocksDB directory, and both are resolved relative to the working directory.
+> `./data/ledger` RocksDB directory, and both are resolved relative to the working directory.
 > Running cargo from `code/` silently creates a *second* config file and a *second* database.
 
 ---
@@ -84,8 +84,8 @@ cd Blockchain-GRPC
 ## Building
 
 ```bash
-cargo build --bin blockchain-grpc            # debug build
-cargo build --release --bin blockchain-grpc  # optimized build
+cargo build --bin ledger-grpc            # debug build
+cargo build --release --bin ledger-grpc  # optimized build
 ```
 
 ### `cargo build` with no `--bin` fails
@@ -107,14 +107,14 @@ error: could not compile due to 1 previous target resolution error
 
 Two ways around it:
 
-- Always pass `--bin blockchain-grpc` (what this guide does), or
+- Always pass `--bin ledger-grpc` (what this guide does), or
 - Delete the stale `[[bin]]` block from [code/Cargo.toml](../code/Cargo.toml).
 
 **This affects clippy too.** Both `cargo clippy` and `cargo clippy --all-targets` include binary
 targets in resolution, so both hit the same error. Restrict the targets explicitly:
 
 ```bash
-cargo clippy --lib --tests --bin blockchain-grpc -- -D warnings
+cargo clippy --lib --tests --bin ledger-grpc -- -D warnings
 ```
 
 That also means the `cargo clippy -- -D warnings` step inside
@@ -150,12 +150,12 @@ anything performance-sensitive.
 ## Running the Server
 
 ```bash
-cargo run --release --bin blockchain-grpc
+cargo run --release --bin ledger-grpc
 ```
 
 The server listens on `0.0.0.0:50051`.
 
-At startup it loads `config.json`, opens RocksDB at `./data/blockchain`, rehydrates every persisted
+At startup it loads `config.json`, opens RocksDB at `./data/ledger`, rehydrates every persisted
 graph into an in-memory cache, and only then starts accepting connections. See
 [EXPLICACAO_MAIN.md](EXPLICACAO_MAIN.md) for a line-by-line walkthrough of the boot sequence.
 
@@ -202,27 +202,27 @@ Or drive it by hand:
 grpcurl -plaintext -d '{
   "graph_id": "my_graph",
   "graph_type": 0,
-  "description": "My first blockchain"
-}' localhost:50051 blockchain.BlockchainService/CreateGraph
+  "description": "My first ledger"
+}' localhost:50051 ledger.LedgerService/CreateGraph
 
 # Add a block
 grpcurl -plaintext -d '{
   "graph_id": "my_graph",
-  "data": "Hello, Blockchain!"
-}' localhost:50051 blockchain.BlockchainService/AddBlock
+  "data": "Hello, Ledger!"
+}' localhost:50051 ledger.LedgerService/AddBlock
 
 # Get graph info
 grpcurl -plaintext -d '{
   "graph_id": "my_graph"
-}' localhost:50051 blockchain.BlockchainService/GetGraphInfo
+}' localhost:50051 ledger.LedgerService/GetGraphInfo
 ```
 
 **Note:** server reflection is not enabled, so `grpcurl -plaintext localhost:50051 list` will not
 work. Point grpcurl at the schema instead:
 
 ```bash
-grpcurl -plaintext -import-path code/proto -proto blockchain.proto \
-  localhost:50051 list blockchain.BlockchainService
+grpcurl -plaintext -import-path code/proto -proto ledger.proto \
+  localhost:50051 list ledger.LedgerService
 ```
 
 See [USAGE.md](USAGE.md) for the full command reference for every RPC.
@@ -259,12 +259,12 @@ and always use `tempfile::tempdir()` for the database, so there is nothing to cl
     "host": "0.0.0.0",
     "port": 50051
   },
-  "blockchain": {
+  "ledger": {
     "default_difficulty": 2,
     "max_block_size": 1048576
   },
   "storage": {
-    "data_dir": "./data/blockchain"
+    "data_dir": "./data/ledger"
   }
 }
 ```
@@ -273,8 +273,8 @@ and always use `tempfile::tempdir()` for the database, so there is nothing to cl
 | --- | --- |
 | `server.host` / `server.port` | Listen address of the gRPC server |
 | `storage.data_dir` | Where RocksDB stores its files |
-| `blockchain.default_difficulty` | **Currently unread.** Difficulty is hardcoded to `2` in `handle_create_graph` |
-| `blockchain.max_block_size` | **Currently unread.** No block size limit is enforced |
+| `ledger.default_difficulty` | **Currently unread.** Difficulty is hardcoded to `2` in `handle_create_graph` |
+| `ledger.max_block_size` | **Currently unread.** No block size limit is enforced |
 
 If `config.json` is missing, the server does **not** fail — `Settings::load` falls back to the
 defaults above and writes the file out. That is exactly why running cargo from `code/` produces a
@@ -290,14 +290,14 @@ graphs created afterwards; existing graphs keep the difficulty they were created
 ```bash
 # Auto-reload on changes
 cargo install cargo-watch
-cargo watch -x "run --bin blockchain-grpc"
+cargo watch -x "run --bin ledger-grpc"
 
 # Formatting
 cargo fmt
 cargo fmt -- --check
 
 # Linting (restrict targets — see the build caveat above)
-cargo clippy --lib --tests --bin blockchain-grpc -- -D warnings
+cargo clippy --lib --tests --bin ledger-grpc -- -D warnings
 ```
 
 ### Logging
@@ -306,18 +306,18 @@ Logging goes through `tracing`, filtered by `RUST_LOG` (defaults to `info`).
 
 ```bash
 # Linux/macOS/WSL
-RUST_LOG=debug cargo run --bin blockchain-grpc
-RUST_LOG=blockchain_grpc=debug,tokio=info cargo run --bin blockchain-grpc
+RUST_LOG=debug cargo run --bin ledger-grpc
+RUST_LOG=ledger_grpc=debug,tokio=info cargo run --bin ledger-grpc
 ```
 
 ```powershell
 # Windows PowerShell
-$env:RUST_LOG = "blockchain_grpc=debug"
-cargo run --bin blockchain-grpc
+$env:RUST_LOG = "ledger_grpc=debug"
+cargo run --bin ledger-grpc
 ```
 
-Note the crate filter is `blockchain_grpc` (underscore) — that is the library target name, even
-though the package and binary are `blockchain-grpc` (hyphen).
+Note the crate filter is `ledger_grpc` (underscore) — that is the library target name, even
+though the package and binary are `ledger-grpc` (hyphen).
 
 ---
 
@@ -326,7 +326,7 @@ though the package and binary are `blockchain-grpc` (hyphen).
 ### Creating Different Graph Types
 
 Graph type values come from the `GraphType` enum in
-[code/proto/blockchain.proto](../code/proto/blockchain.proto):
+[code/proto/ledger.proto](../code/proto/ledger.proto):
 
 | Value | Type | Intended use |
 | --- | --- | --- |
@@ -343,19 +343,19 @@ grpcurl -plaintext -d '{
   "graph_id": "transactions",
   "graph_type": 0,
   "description": "Financial transactions"
-}' localhost:50051 blockchain.BlockchainService/CreateGraph
+}' localhost:50051 ledger.LedgerService/CreateGraph
 
 grpcurl -plaintext -d '{
   "graph_id": "identity",
   "graph_type": 1,
   "description": "User identities"
-}' localhost:50051 blockchain.BlockchainService/CreateGraph
+}' localhost:50051 ledger.LedgerService/CreateGraph
 
 grpcurl -plaintext -d '{
   "graph_id": "assets",
   "graph_type": 2,
   "description": "Asset ownership"
-}' localhost:50051 blockchain.BlockchainService/CreateGraph
+}' localhost:50051 ledger.LedgerService/CreateGraph
 ```
 
 ### Adding Blocks with Cross-References
@@ -365,14 +365,14 @@ grpcurl -plaintext -d '{
 grpcurl -plaintext -d '{
   "graph_id": "transactions",
   "data": "{\"from\":\"Alice\",\"to\":\"Bob\",\"amount\":100}"
-}' localhost:50051 blockchain.BlockchainService/AddBlock
+}' localhost:50051 ledger.LedgerService/AddBlock
 
 # Reference that hash from a block in another graph
 grpcurl -plaintext -d '{
   "graph_id": "identity",
   "data": "{\"user\":\"Alice\",\"verified\":true}",
   "cross_references": ["<hash_from_previous_block>"]
-}' localhost:50051 blockchain.BlockchainService/AddBlock
+}' localhost:50051 ledger.LedgerService/AddBlock
 ```
 
 `data` is a plain string on the wire — send JSON payloads escaped, as above.
@@ -382,10 +382,10 @@ grpcurl -plaintext -d '{
 ```bash
 # Verify a single graph
 grpcurl -plaintext -d '{"graph_id": "transactions"}' \
-  localhost:50051 blockchain.BlockchainService/VerifyGraph
+  localhost:50051 ledger.LedgerService/VerifyGraph
 
 # Cross-validate all graphs
-grpcurl -plaintext -d '{}' localhost:50051 blockchain.BlockchainService/CrossValidateGraphs
+grpcurl -plaintext -d '{}' localhost:50051 ledger.LedgerService/CrossValidateGraphs
 ```
 
 ---
@@ -426,7 +426,7 @@ by another process — or by a run started from a different working directory �
 ### Two databases / config files
 
 You ran cargo from `code/` at some point. Check for a stray `code/config.json` and
-`code/data/blockchain`, delete them, and re-run from the repository root.
+`code/data/ledger`, delete them, and re-run from the repository root.
 
 ### `Could not find protoc`
 
@@ -452,7 +452,7 @@ Or change `server.port` in [config.json](../config.json).
 
 ```bash
 cargo clean
-cargo build --release --bin blockchain-grpc
+cargo build --release --bin ledger-grpc
 ```
 
 `build.rs` regenerates the generated code on every build, but a stale `target/` after a toolchain
@@ -461,8 +461,8 @@ change can still confuse things.
 ### RocksDB looks corrupted
 
 ```bash
-rm -rf data/blockchain/
-cargo run --release --bin blockchain-grpc
+rm -rf data/ledger/
+cargo run --release --bin ledger-grpc
 ```
 
 This destroys all chains — the server will start with an empty database.
@@ -486,14 +486,14 @@ Use `--release`.
 
 ## Changing the gRPC Contract
 
-[code/proto/blockchain.proto](../code/proto/blockchain.proto) is the source of truth. After editing it:
+[code/proto/ledger.proto](../code/proto/ledger.proto) is the source of truth. After editing it:
 
 1. Rebuild so `build.rs` regenerates the tonic client and server.
 2. Update the trait impl in
    [code/src/infrastructure/grpc/server.rs](../code/src/infrastructure/grpc/server.rs) — every method
    there is a one-line delegation, keep it that way.
 3. Implement the behavior in the matching `handle_*` in
-   [code/src/application/services/blockchain_service.rs](../code/src/application/services/blockchain_service.rs).
+   [code/src/application/services/ledger_service.rs](../code/src/application/services/ledger_service.rs).
 
 If you touch the `GraphType` enum, keep `GraphType::from_i32`/`to_i32` in
 [code/src/domain/graph.rs](../code/src/domain/graph.rs) aligned with the proto ordering.
@@ -522,9 +522,9 @@ match the existing convention.
 - [ ] Add TLS via tonic's `ServerTlsConfig` before putting it on an untrusted network
 - [ ] Add authentication (gRPC interceptors) — not implemented today
 - [ ] Enforce a block size limit — `max_block_size` is currently unread, so oversized `data` is accepted
-- [ ] Monitor disk usage of `data/blockchain`
+- [ ] Monitor disk usage of `data/ledger`
 - [ ] Back up the data directory regularly
 
 ---
 
-Happy blockchain building! 🚀
+Happy building! 🚀

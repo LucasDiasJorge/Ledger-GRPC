@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- Renamed the project from Blockchain-GRPC to Ledger-GRPC: it is a single-node, tamper-evident
+  ledger, not a distributed blockchain (no consensus, P2P or signatures)
+- Crate `blockchain-grpc` → `ledger-grpc` (library `ledger_grpc`)
+- Protobuf `package blockchain` / `service BlockchainService` → `package ledger` / `service LedgerService`
+  (breaking for gRPC clients: method paths are now `ledger.LedgerService/...`)
+- Types `BlockchainGraph`, `BlockchainServiceImpl`, `BlockchainRepository(Impl)`, `BlockchainSettings`
+  → `LedgerGraph`, `LedgerServiceImpl`, `LedgerRepository(Impl)`, `LedgerSettings`
+- Default data directory `./data/blockchain` → `./data/ledger`; the config key `blockchain` is now
+  `ledger` (the old key is still accepted)
+
 ### Planned
 - Authentication and authorization system
 - REST API alongside gRPC

@@ -6,7 +6,7 @@ para `grpcurl`.
 O servidor roda gRPC em `0.0.0.0:50051`. Suba-o a partir da **raiz do repositório**:
 
 ```bash
-cargo run --release --bin blockchain-grpc
+cargo run --release --bin ledger-grpc
 ```
 
 > **Não existe mais proxy HTTP/REST neste repositório.** Versões antigas desta documentação
@@ -41,16 +41,16 @@ localhost:50051 list` retorna erro. Aponte o `grpcurl` diretamente para o arquiv
 
 ```bash
 # Listar os serviços descritos no .proto
-grpcurl -plaintext -import-path code/proto -proto blockchain.proto \
+grpcurl -plaintext -import-path code/proto -proto ledger.proto \
   localhost:50051 list
 
 # Listar os métodos do serviço
-grpcurl -plaintext -import-path code/proto -proto blockchain.proto \
-  localhost:50051 list blockchain.BlockchainService
+grpcurl -plaintext -import-path code/proto -proto ledger.proto \
+  localhost:50051 list ledger.LedgerService
 
 # Descrever uma mensagem
-grpcurl -plaintext -import-path code/proto -proto blockchain.proto \
-  localhost:50051 describe blockchain.AddBlockRequest
+grpcurl -plaintext -import-path code/proto -proto ledger.proto \
+  localhost:50051 describe ledger.AddBlockRequest
 ```
 
 Nas chamadas de RPC abaixo os flags `-import-path`/`-proto` são opcionais (o `grpcurl` consegue
@@ -64,7 +64,7 @@ relativo.
 
 ## 2) Referência das RPCs
 
-O contrato completo está em [code/proto/blockchain.proto](../code/proto/blockchain.proto).
+O contrato completo está em [code/proto/ledger.proto](../code/proto/ledger.proto).
 
 | RPC | O que faz | Fonte dos dados |
 | --- | --- | --- |
@@ -79,7 +79,7 @@ O contrato completo está em [code/proto/blockchain.proto](../code/proto/blockch
 | `CrossValidateGraphs` | Valida todos os grafos de uma vez | cache em memória |
 
 **Atenção à coluna "fonte dos dados".** O serviço mantém duas fontes de verdade: um cache em memória
-(`HashMap<String, BlockchainGraph>`) e o repositório RocksDB. O cache só é preenchido por
+(`HashMap<String, LedgerGraph>`) e o repositório RocksDB. O cache só é preenchido por
 `initialize()`, no startup, e por `CreateGraph`. Um grafo que existe em disco mas não está no cache
 responde `Graph not found` nas RPCs que leem do cache — reinicie o servidor para reidratá-lo.
 
@@ -99,7 +99,7 @@ grpcurl -plaintext -d '{
   "graph_id": "transactions",
   "graph_type": 0,
   "description": "Financial transactions"
-}' localhost:50051 blockchain.BlockchainService/CreateGraph
+}' localhost:50051 ledger.LedgerService/CreateGraph
 ```
 
 Valores de `graph_type` (enum `GraphType`):
@@ -115,7 +115,7 @@ Valores de `graph_type` (enum `GraphType`):
 Qualquer valor fora de `0..=3` cai em `CUSTOM` (`GraphType::from_i32`).
 
 A dificuldade do Proof-of-Work é **fixa em `2`** no código (`handle_create_graph`); o campo
-`blockchain.default_difficulty` do [config.json](../config.json) não é lido. A dificuldade fica
+`ledger.default_difficulty` do [config.json](../config.json) não é lido. A dificuldade fica
 gravada no grafo e é usada na validação, então grafos antigos preservam a dificuldade com que foram
 criados.
 
@@ -126,7 +126,7 @@ Criar um `graph_id` que já existe retorna `success: false` com `Graph '<id>' al
 ### 2.2 `ListGraphs`
 
 ```bash
-grpcurl -plaintext -d '{}' localhost:50051 blockchain.BlockchainService/ListGraphs
+grpcurl -plaintext -d '{}' localhost:50051 ledger.LedgerService/ListGraphs
 ```
 
 Retorna `graph_id`, `graph_type`, `total_blocks` e `description` de cada grafo do cache.
@@ -137,7 +137,7 @@ Retorna `graph_id`, `graph_type`, `total_blocks` e `description` de cada grafo d
 
 ```bash
 grpcurl -plaintext -d '{"graph_id":"transactions"}' \
-  localhost:50051 blockchain.BlockchainService/GetGraphInfo
+  localhost:50051 ledger.LedgerService/GetGraphInfo
 ```
 
 Além dos metadados, devolve `latest_hash`, `created_at` e `is_valid` — este último roda a validação
@@ -154,7 +154,7 @@ grpcurl -plaintext -d '{
   "graph_id": "transactions",
   "data": "{\"from\":\"Alice\",\"to\":\"Bob\",\"amount\":100}",
   "cross_references": []
-}' localhost:50051 blockchain.BlockchainService/AddBlock
+}' localhost:50051 ledger.LedgerService/AddBlock
 ```
 
 - `data` é uma **string** no protocolo. Para enviar JSON como payload, mande-o escapado (como acima).
@@ -174,7 +174,7 @@ Busca por hash, lendo direto do RocksDB.
 grpcurl -plaintext -d '{
   "graph_id": "transactions",
   "hash": "00a1b2c3..."
-}' localhost:50051 blockchain.BlockchainService/GetBlock
+}' localhost:50051 ledger.LedgerService/GetBlock
 ```
 
 ---
@@ -183,7 +183,7 @@ grpcurl -plaintext -d '{
 
 ```bash
 grpcurl -plaintext -d '{"graph_id":"transactions"}' \
-  localhost:50051 blockchain.BlockchainService/GetLatestBlock
+  localhost:50051 ledger.LedgerService/GetLatestBlock
 ```
 
 ---
@@ -197,14 +197,14 @@ grpcurl -plaintext -d '{
   "graph_id": "transactions",
   "start_height": 0,
   "end_height": 5
-}' localhost:50051 blockchain.BlockchainService/GetBlockRange
+}' localhost:50051 ledger.LedgerService/GetBlockRange
 ```
 
 ---
 
 ### 2.8 `VerifyGraph`
 
-Revalida a cadeia de um grafo. Para cada bloco a partir do índice 1, `BlockchainGraph::is_valid`
+Revalida a cadeia de um grafo. Para cada bloco a partir do índice 1, `LedgerGraph::is_valid`
 confere quatro coisas:
 
 1. o hash do bloco bate com o recálculo (`Block::is_valid`);
@@ -214,7 +214,7 @@ confere quatro coisas:
 
 ```bash
 grpcurl -plaintext -d '{"graph_id":"transactions"}' \
-  localhost:50051 blockchain.BlockchainService/VerifyGraph
+  localhost:50051 ledger.LedgerService/VerifyGraph
 ```
 
 Retorna `is_valid` (booleano) e uma `message`.
@@ -237,7 +237,7 @@ Valida todos os grafos do cache de uma vez, em duas passadas:
    hash na cadeia de **algum outro** grafo do cache. Se não achar, a validação falha.
 
 ```bash
-grpcurl -plaintext -d '{}' localhost:50051 blockchain.BlockchainService/CrossValidateGraphs
+grpcurl -plaintext -d '{}' localhost:50051 ledger.LedgerService/CrossValidateGraphs
 ```
 
 Retorna `all_valid` e um mapa `graph_statuses` de `graph_id` → booleano.
@@ -256,26 +256,26 @@ O ponto central do projeto: um bloco em um grafo pode ancorar hashes de blocos d
 ```bash
 # 1. Criar dois grafos
 grpcurl -plaintext -d '{"graph_id":"transactions","graph_type":0,"description":"Transações"}' \
-  localhost:50051 blockchain.BlockchainService/CreateGraph
+  localhost:50051 ledger.LedgerService/CreateGraph
 
 grpcurl -plaintext -d '{"graph_id":"identity","graph_type":1,"description":"Identidades"}' \
-  localhost:50051 blockchain.BlockchainService/CreateGraph
+  localhost:50051 ledger.LedgerService/CreateGraph
 
 # 2. Adicionar um bloco em transactions e anotar o hash retornado
 grpcurl -plaintext -d '{
   "graph_id": "transactions",
   "data": "{\"from\":\"Alice\",\"to\":\"Bob\",\"amount\":100}"
-}' localhost:50051 blockchain.BlockchainService/AddBlock
+}' localhost:50051 ledger.LedgerService/AddBlock
 
 # 3. Referenciar esse hash a partir do grafo de identidade
 grpcurl -plaintext -d '{
   "graph_id": "identity",
   "data": "{\"user\":\"Alice\",\"verified\":true}",
   "cross_references": ["<hash_do_passo_2>"]
-}' localhost:50051 blockchain.BlockchainService/AddBlock
+}' localhost:50051 ledger.LedgerService/AddBlock
 
 # 4. Validar tudo
-grpcurl -plaintext -d '{}' localhost:50051 blockchain.BlockchainService/CrossValidateGraphs
+grpcurl -plaintext -d '{}' localhost:50051 ledger.LedgerService/CrossValidateGraphs
 ```
 
 As `cross_references` entram no cálculo do hash do bloco, então alterar uma delas depois quebra a
@@ -303,7 +303,7 @@ cross-references, verifica integridade e roda a validação cruzada.
 ## 5) Brief da implementação
 
 - Rust com **Tonic (gRPC)**, **RocksDB** para persistência e arquitetura **multi-graph**.
-- Cada grafo é uma blockchain independente com propósito próprio (Transaction, Identity, Asset,
+- Cada grafo é uma cadeia de blocos independente com propósito próprio (Transaction, Identity, Asset,
   Audit, Custom).
 - Blocos usam **SHA-256** sobre `previous_hash + timestamp + data + nonce + height + graph_id +
   cross_references`, com **Proof-of-Work** por zeros à esquerda.
@@ -315,9 +315,9 @@ cross-references, verifica integridade e roda a validação cruzada.
 
 | Caminho | Papel |
 | --- | --- |
-| [code/proto/blockchain.proto](../code/proto/blockchain.proto) | Contrato gRPC (fonte da verdade) |
-| [code/src/domain/](../code/src/domain/) | `Block`, `BlockchainGraph`, traits — lógica pura, sem I/O |
-| [code/src/application/services/blockchain_service.rs](../code/src/application/services/blockchain_service.rs) | Todos os `handle_*`; é aqui que a lógica de requisição vive |
+| [code/proto/ledger.proto](../code/proto/ledger.proto) | Contrato gRPC (fonte da verdade) |
+| [code/src/domain/](../code/src/domain/) | `Block`, `LedgerGraph`, traits — lógica pura, sem I/O |
+| [code/src/application/services/ledger_service.rs](../code/src/application/services/ledger_service.rs) | Todos os `handle_*`; é aqui que a lógica de requisição vive |
 | [code/src/infrastructure/grpc/server.rs](../code/src/infrastructure/grpc/server.rs) | Impl do trait tonic — só delega para os `handle_*` |
 | [code/src/infrastructure/persistence/](../code/src/infrastructure/persistence/) | Repositório + adapter RocksDB |
 | [code/src/main.rs](../code/src/main.rs) | Boot do processo (veja [EXPLICACAO_MAIN.md](EXPLICACAO_MAIN.md)) |
@@ -331,7 +331,7 @@ direto por eles. Mexer neles não muda nada em runtime.
 ## 6) Dicas
 
 - Use `--release`. A mineração é CPU-bound e domina o tempo de resposta do `AddBlock`.
-- Logs: `RUST_LOG=blockchain_grpc=debug` (no PowerShell, `$env:RUST_LOG="blockchain_grpc=debug"`).
+- Logs: `RUST_LOG=ledger_grpc=debug` (no PowerShell, `$env:RUST_LOG="ledger_grpc=debug"`).
   Note o **underscore** — é o nome do target de biblioteca, não do pacote.
 - Sempre rode da raiz do repositório. De dentro de `code/`, o servidor cria um `config.json` e um
   banco RocksDB separados.

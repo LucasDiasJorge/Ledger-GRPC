@@ -1,13 +1,13 @@
 #!/bin/bash
 
-# Build script for the blockchain project (workspace root)
+# Build script for the ledger project (workspace root)
 
 # Ensure we are in the workspace root
 cd "$(dirname "$0")/.."
 
 set -e
 
-echo "🔨 Building Blockchain-GRPC..."
+echo "🔨 Building Ledger-GRPC..."
 
 # Check if protoc is installed
 if ! command -v protoc &> /dev/null; then
@@ -37,10 +37,10 @@ echo "🚀 Building release..."
 cargo build --release
 
 echo "✅ Build completed successfully!"
-echo "📦 Binary location: target/release/blockchain-grpc"
+echo "📦 Binary location: target/release/ledger-grpc"
 echo ""
 echo "To run the server:"
 echo "  cargo run --release"
 echo ""
 echo "Or directly:"
-echo "  ./target/release/blockchain-grpc"
+echo "  ./target/release/ledger-grpc"

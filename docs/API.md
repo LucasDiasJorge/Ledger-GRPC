@@ -1,10 +1,10 @@
 # API Reference - gRPC Endpoints
 
-## Service: BlockchainService
+## Service: LedgerService
 
 ### CreateGraph
 
-Creates a new blockchain graph with specified type and configuration.
+Creates a new ledger graph with specified type and configuration.
 
 **Request:**
 ```protobuf
@@ -29,8 +29,8 @@ message CreateGraphResponse {
 grpcurl -plaintext -d '{
   "graph_id": "transactions",
   "graph_type": 0,
-  "description": "Financial transactions blockchain"
-}' localhost:50051 blockchain.BlockchainService/CreateGraph
+  "description": "Financial transactions ledger"
+}' localhost:50051 ledger.LedgerService/CreateGraph
 ```
 
 ---
@@ -63,7 +63,7 @@ grpcurl -plaintext -d '{
   "graph_id": "transactions",
   "data": "{\"from\":\"Alice\",\"to\":\"Bob\",\"amount\":100.0}",
   "cross_references": []
-}' localhost:50051 blockchain.BlockchainService/AddBlock
+}' localhost:50051 ledger.LedgerService/AddBlock
 ```
 
 ---
@@ -297,16 +297,16 @@ Common error scenarios:
 
 ```csharp
 using Grpc.Net.Client;
-using Blockchain;
+using Ledger;
 
-public class BlockchainClient
+public class LedgerClient
 {
-    private readonly BlockchainService.BlockchainServiceClient _client;
+    private readonly LedgerService.LedgerServiceClient _client;
 
-    public BlockchainClient(string address)
+    public LedgerClient(string address)
     {
         var channel = GrpcChannel.ForAddress(address);
-        _client = new BlockchainService.BlockchainServiceClient(channel);
+        _client = new LedgerService.LedgerServiceClient(channel);
     }
 
     public async Task<CreateGraphResponse> CreateGraphAsync(
@@ -353,7 +353,7 @@ public class BlockchainClient
 }
 
 // Usage
-var client = new BlockchainClient("http://localhost:50051");
+var client = new LedgerClient("http://localhost:50051");
 
 // Create graph
 await client.CreateGraphAsync(
@@ -379,13 +379,13 @@ Console.WriteLine($"All graphs valid: {validation.AllValid}");
 
 ```python
 import grpc
-from blockchain_pb2 import *
-from blockchain_pb2_grpc import BlockchainServiceStub
+from ledger_pb2 import *
+from ledger_pb2_grpc import LedgerServiceStub
 
-class BlockchainClient:
+class LedgerClient:
     def __init__(self, address='localhost:50051'):
         self.channel = grpc.insecure_channel(address)
-        self.stub = BlockchainServiceStub(self.channel)
+        self.stub = LedgerServiceStub(self.channel)
     
     def create_graph(self, graph_id, graph_type, description):
         request = CreateGraphRequest(
@@ -408,7 +408,7 @@ class BlockchainClient:
         return self.stub.VerifyGraph(request)
 
 # Usage
-client = BlockchainClient()
+client = LedgerClient()
 
 # Create graph
 response = client.create_graph(

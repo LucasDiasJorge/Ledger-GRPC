@@ -1,9 +1,9 @@
 syntax = "proto3";
 
-package blockchain;
+package ledger;
 
-// Main blockchain service
-service BlockchainService {
+// Main ledger service
+service LedgerService {
     // Add a new block to a specific graph
     rpc AddBlock(AddBlockRequest) returns (AddBlockResponse);
     
@@ -13,7 +13,7 @@ service BlockchainService {
     // Get the latest block from a specific graph
     rpc GetLatestBlock(GetLatestBlockRequest) returns (GetBlockResponse);
     
-    // Get blockchain info for a specific graph
+    // Get ledger info for a specific graph
     rpc GetGraphInfo(GetGraphInfoRequest) returns (GetGraphInfoResponse);
     
     // Verify integrity of a specific graph

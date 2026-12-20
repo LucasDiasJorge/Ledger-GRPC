@@ -1,11 +1,11 @@
-# Análise da Estrutura de Dados: Block e Blockchain
+# Análise da Estrutura de Dados: Block e LedgerGraph
 
-Este documento detalha a estrutura de dados do `Block` e da `BlockchainGraph` (cadeia) neste projeto, com foco em facilitar o entendimento para estudos.
+Este documento detalha a estrutura de dados do `Block` e da `LedgerGraph` (cadeia) neste projeto, com foco em facilitar o entendimento para estudos.
 
 ## Índice
 - [Visão Geral](#visão-geral)
 - [Estrutura do Block](#estrutura-do-block)
-- [Estrutura da BlockchainGraph](#estrutura-da-blockchaingraph)
+- [Estrutura da LedgerGraph](#estrutura-da-ledgergraph)
 - [Fluxo de Dados](#fluxo-de-dados)
 - [Invariantes e Validações](#invariantes-e-validações)
 - [Exemplos Práticos](#exemplos-práticos)
@@ -15,15 +15,15 @@ Este documento detalha a estrutura de dados do `Block` e da `BlockchainGraph` (c
 
 ## Visão Geral
 
-O projeto implementa uma blockchain **multi-grafo**, onde:
-- Cada **grafo** é uma blockchain independente com propósito específico
+O projeto implementa um ledger **multi-grafo**, onde:
+- Cada **grafo** é uma cadeia de blocos independente com propósito específico
 - Cada **bloco** contém dados, referência ao bloco anterior e hash criptográfico
 - Blocos podem **referenciar** blocos de outros grafos (validação cruzada)
 
 ### Hierarquia Conceitual
 
 ```
-BlockchainGraph (Grafo/Cadeia)
+LedgerGraph (Grafo/Cadeia)
     └── Vec<Block> (Sequência de blocos)
             ├── Block 0 (Genesis)
             ├── Block 1 (previous_hash → Block 0.hash)
@@ -105,9 +105,9 @@ pub struct Block {
   - Validação de sequência
 
 #### 7. `graph_id: String`
-- **O que é:** Identificador do grafo/blockchain ao qual o bloco pertence
+- **O que é:** Identificador do grafo (cadeia) ao qual o bloco pertence
 - **Exemplos:** `"transactions"`, `"identity"`, `"audit_logs"`
-- **Propósito:** Permite múltiplas blockchains independentes no mesmo sistema
+- **Propósito:** Permite múltiplas cadeias independentes no mesmo sistema
 
 #### 8. `cross_references: Vec<String>`
 - **O que é:** Lista de hashes de blocos de **outros grafos**
@@ -124,13 +124,13 @@ pub struct Block {
 
 ---
 
-## Estrutura da BlockchainGraph
+## Estrutura da LedgerGraph
 
 ### Definição Rust
 
 ```rust
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct BlockchainGraph {
+pub struct LedgerGraph {
     pub id: String,                   // Identificador único do grafo
     pub graph_type: GraphType,        // Tipo/propósito do grafo
     pub description: String,          // Descrição legível
@@ -164,7 +164,7 @@ pub struct BlockchainGraph {
 
 #### 3. `description: String`
 - **O que é:** Descrição legível do propósito do grafo
-- **Exemplo:** `"Blockchain de transações financeiras do sistema XYZ"`
+- **Exemplo:** `"Ledger de transações financeiras do sistema XYZ"`
 
 #### 4. `created_at: i64`
 - **O que é:** Timestamp Unix de quando o grafo foi criado
@@ -305,7 +305,7 @@ pub fn is_valid(&self) -> bool {
 2. **Dificuldade:** `block.hash.starts_with("0".repeat(difficulty))`
 3. **Timestamp:** `block.timestamp > 0` (e idealmente `<= now + tolerance`)
 
-### Invariantes de uma BlockchainGraph
+### Invariantes de uma LedgerGraph
 
 1. **Genesis é o primeiro:** `chain[0].height == 0 && chain[0].previous_hash == "0"`
 2. **Linkagem íntegra:** `∀i > 0: chain[i].previous_hash == chain[i-1].hash`
@@ -342,7 +342,7 @@ if !block.has_valid_difficulty(self.difficulty) {
 
 ```rust
 // 1. Criar grafo
-let mut graph = BlockchainGraph::new(
+let mut graph = LedgerGraph::new(
     "transactions".to_string(),
     GraphType::Transaction,
     "Financial transactions".to_string(),
@@ -375,12 +375,12 @@ assert!(graph.is_valid());
 
 ```rust
 // Grafo 1: Transações
-let mut tx_graph = BlockchainGraph::new("tx".to_string(), GraphType::Transaction, "Tx".to_string(), 2);
+let mut tx_graph = LedgerGraph::new("tx".to_string(), GraphType::Transaction, "Tx".to_string(), 2);
 let tx_block = Block::new(/* ... */);
 let mined_tx = tx_graph.add_block(tx_block).unwrap();
 
 // Grafo 2: Auditoria (referencia a transação)
-let mut audit_graph = BlockchainGraph::new("audit".to_string(), GraphType::Audit, "Audit".to_string(), 2);
+let mut audit_graph = LedgerGraph::new("audit".to_string(), GraphType::Audit, "Audit".to_string(), 2);
 let audit_block = Block::new(
     /* ... */,
     vec![mined_tx.hash.clone()],  // Cross-reference!
@@ -399,7 +399,7 @@ assert!(audit_graph.validate_cross_references(&graphs).is_ok());
 ### Exemplo 3: Detecção de Adulteração
 
 ```rust
-let mut graph = BlockchainGraph::new(/* ... */);
+let mut graph = LedgerGraph::new(/* ... */);
 // Adicionar blocos...
 
 // ❌ Tentar adulterar um bloco no meio da cadeia
@@ -482,7 +482,7 @@ pub fn is_valid(&self) -> bool {
 #### Em C
 
 ```c
-bool is_valid(BlockchainGraph* graph) {
+bool is_valid(LedgerGraph* graph) {
     for (size_t i = 1; i < graph->chain_len; i++) {
         Block* current = &graph->chain[i];   // ponteiro
         Block* previous = &graph->chain[i-1];
@@ -547,10 +547,10 @@ public bool IsValid()
           └──────────────────────┘
 ```
 
-### BlockchainGraph (Cadeia Completa)
+### LedgerGraph (Cadeia Completa)
 
 ```
-BlockchainGraph: "transactions" (difficulty=2)
+LedgerGraph: "transactions" (difficulty=2)
 ───────────────────────────────────────────────────
 
 Block 0 (Genesis)              Block 1                    Block 2
@@ -613,7 +613,7 @@ Grafo: "transactions"                Grafo: "audit"
 - **Merkle Trees:** Estrutura complementar para validação eficiente (não implementada aqui, mas comum em blockchains)
 - **Código-fonte:** 
   - `src/domain/block.rs` — Estrutura e métodos do Block
-  - `src/domain/graph.rs` — Estrutura e métodos da BlockchainGraph
+  - `src/domain/graph.rs` — Estrutura e métodos da LedgerGraph
   - `tests/integration_tests.rs` — Testes que demonstram uso
 
 ---

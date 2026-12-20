@@ -1,13 +1,13 @@
 use anyhow::Result;
-use blockchain_grpc::infrastructure::grpc::blockchain::blockchain_service_client::BlockchainServiceClient;
-use blockchain_grpc::infrastructure::grpc::blockchain::*;
+use ledger_grpc::infrastructure::grpc::ledger::ledger_service_client::LedgerServiceClient;
+use ledger_grpc::infrastructure::grpc::ledger::*;
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    println!("🔗 Blockchain gRPC Client Example\n");
+    println!("🔗 Ledger gRPC Client Example\n");
 
     // Connect to server
-    let mut client = BlockchainServiceClient::connect("http://127.0.0.1:50051").await?;
+    let mut client = LedgerServiceClient::connect("http://127.0.0.1:50051").await?;
     println!("✅ Connected to server\n");
 
     // 1. Create graphs

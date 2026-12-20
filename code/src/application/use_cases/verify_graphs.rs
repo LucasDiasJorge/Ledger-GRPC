@@ -2,17 +2,17 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use crate::application::services::validation_service::ValidationService;
-use crate::domain::traits::BlockchainRepository;
-use crate::domain::BlockchainGraph;
+use crate::domain::traits::LedgerRepository;
+use crate::domain::LedgerGraph;
 
 /// Use case for verifying all graphs and their cross-references
 pub struct VerifyGraphsUseCase {
-    repository: Arc<dyn BlockchainRepository>,
+    repository: Arc<dyn LedgerRepository>,
     validation_service: ValidationService,
 }
 
 impl VerifyGraphsUseCase {
-    pub fn new(repository: Arc<dyn BlockchainRepository>) -> Self {
+    pub fn new(repository: Arc<dyn LedgerRepository>) -> Self {
         Self {
             repository,
             validation_service: ValidationService::new(),
@@ -33,7 +33,7 @@ impl VerifyGraphsUseCase {
         }
 
         // Validate cross-references
-        let graph_map: HashMap<String, BlockchainGraph> =
+        let graph_map: HashMap<String, LedgerGraph> =
             graphs.into_iter().map(|g| (g.id.clone(), g)).collect();
 
         for (id, graph) in &graph_map {

@@ -1,8 +1,8 @@
 // Test specifically for graph creation and persistence
 
-use blockchain_grpc::domain::{BlockchainGraph, GraphType};
-use blockchain_grpc::infrastructure::persistence::{BlockchainRepositoryImpl, RocksDbAdapter};
-use blockchain_grpc::domain::traits::BlockchainRepository;
+use ledger_grpc::domain::{LedgerGraph, GraphType};
+use ledger_grpc::infrastructure::persistence::{LedgerRepositoryImpl, RocksDbAdapter};
+use ledger_grpc::domain::traits::LedgerRepository;
 use std::sync::Arc;
 use tempfile::tempdir;
 
@@ -11,11 +11,11 @@ async fn test_create_and_persist_graph() {
     // Setup temporary database
     let temp_dir = tempdir().unwrap();
     let db = Arc::new(RocksDbAdapter::new(temp_dir.path()).unwrap());
-    let repository = Arc::new(BlockchainRepositoryImpl::new(db));
+    let repository = Arc::new(LedgerRepositoryImpl::new(db));
 
     // Create a new graph
     let graph_id = "test_graph".to_string();
-    let graph = BlockchainGraph::new(
+    let graph = LedgerGraph::new(
         graph_id.clone(),
         GraphType::Transaction,
         "Test Graph Description".to_string(),
@@ -66,12 +66,12 @@ async fn test_list_graphs() {
     // Setup temporary database
     let temp_dir = tempdir().unwrap();
     let db = Arc::new(RocksDbAdapter::new(temp_dir.path()).unwrap());
-    let repository = Arc::new(BlockchainRepositoryImpl::new(db));
+    let repository = Arc::new(LedgerRepositoryImpl::new(db));
 
     // Create multiple graphs
     for i in 0..3 {
         let graph_id = format!("graph_{}", i);
-        let graph = BlockchainGraph::new(
+        let graph = LedgerGraph::new(
             graph_id.clone(),
             GraphType::Transaction,
             format!("Graph {}", i),

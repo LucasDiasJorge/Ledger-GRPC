@@ -1,16 +1,16 @@
 use std::sync::Arc;
 
-use crate::domain::traits::BlockchainRepository;
+use crate::domain::traits::LedgerRepository;
 use crate::domain::Block;
 
 /// Use case for adding a block to a graph (Use Case Pattern)
 /// Encapsulates business logic for a specific operation
 pub struct AddBlockUseCase {
-    repository: Arc<dyn BlockchainRepository>,
+    repository: Arc<dyn LedgerRepository>,
 }
 
 impl AddBlockUseCase {
-    pub fn new(repository: Arc<dyn BlockchainRepository>) -> Self {
+    pub fn new(repository: Arc<dyn LedgerRepository>) -> Self {
         Self { repository }
     }
 

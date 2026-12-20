@@ -2,9 +2,9 @@ use async_trait::async_trait;
 use std::error::Error;
 
 use crate::domain::traits::ValidationStrategy;
-use crate::domain::BlockchainGraph;
+use crate::domain::LedgerGraph;
 
-/// Service for validating blockchain graphs (Strategy Pattern)
+/// Service for validating ledger graphs (Strategy Pattern)
 pub struct ValidationService {
     strategies: Vec<Box<dyn ValidationStrategy>>,
 }
@@ -21,7 +21,7 @@ impl ValidationService {
     }
 
     /// Validates a graph using all registered strategies
-    pub async fn validate_graph(&self, graph: &BlockchainGraph) -> Result<bool, Box<dyn Error>> {
+    pub async fn validate_graph(&self, graph: &LedgerGraph) -> Result<bool, Box<dyn Error>> {
         for strategy in &self.strategies {
             if !strategy.validate(graph).await? {
                 return Ok(false);
@@ -37,7 +37,7 @@ struct ChainIntegrityValidator;
 
 #[async_trait]
 impl ValidationStrategy for ChainIntegrityValidator {
-    async fn validate(&self, graph: &BlockchainGraph) -> Result<bool, Box<dyn Error>> {
+    async fn validate(&self, graph: &LedgerGraph) -> Result<bool, Box<dyn Error>> {
         for i in 1..graph.chain.len() {
             let current = &graph.chain[i];
             let previous = &graph.chain[i - 1];
@@ -60,7 +60,7 @@ struct BlockHashValidator;
 
 #[async_trait]
 impl ValidationStrategy for BlockHashValidator {
-    async fn validate(&self, graph: &BlockchainGraph) -> Result<bool, Box<dyn Error>> {
+    async fn validate(&self, graph: &LedgerGraph) -> Result<bool, Box<dyn Error>> {
         for block in &graph.chain {
             if !block.is_valid() {
                 return Ok(false);
@@ -76,7 +76,7 @@ struct DifficultyValidator;
 
 #[async_trait]
 impl ValidationStrategy for DifficultyValidator {
-    async fn validate(&self, graph: &BlockchainGraph) -> Result<bool, Box<dyn Error>> {
+    async fn validate(&self, graph: &LedgerGraph) -> Result<bool, Box<dyn Error>> {
         for block in &graph.chain {
             if !block.has_valid_difficulty(graph.difficulty) {
                 return Ok(false);
@@ -94,7 +94,7 @@ mod tests {
 
     #[tokio::test]
     async fn test_validation_service() {
-        let mut graph = BlockchainGraph::new(
+        let mut graph = LedgerGraph::new(
             "test".to_string(),
             GraphType::Transaction,
             "Test".to_string(),

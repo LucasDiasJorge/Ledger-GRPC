@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ledger-GRPC: fluxograma e análise</title>
+<meta name="claude:search" content="Fluxograma completo e análise técnica de um serviço de ledger multi-grafo, com evidência de adulteração, escrito em Rust, com gRPC (tonic) e RocksDB. Mostra a arquitetura em camadas, a inicialização, os fluxos de CreateGraph e AddBlock, de onde cada RPC lê e o esquema de chaves, seguidos de pontos positivos, pontos negativos e prioridades de correção. Página de leitura branca com diagramas e fluxogramas, como um relatório técnico ou code review.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#10191e);
+--ink:light-dark(#121212,#e6edf1);
+--mute:light-dark(#56616a,#9eb1bc);
+--red:light-dark(#e3120b,#ff5b50);
+--slate:light-dark(#2e6f8e,#74b4d3);
+--panel:light-dark(#e3ecf0,#1d313c);
+--rule:light-dark(#d3dbe0,#2c3d47);
+--on:light-dark(#ffffff,#0d161b);
+--serif:"Source Serif 4",Georgia,serif;
+--mono:ui-monospace,"Cascadia Code",Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}code{overflow-wrap:anywhere;font:.88em/1.4 var(--mono)}html{scroll-padding-top:72px}
+a{color:inherit}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+h1,h2,h3{font-family:var(--serif);font-weight:600;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5.2vw,52px);max-width:24ch;margin:26px 0 22px}
+h2{font-size:clamp(26px,3.4vw,38px);margin-bottom:14px;max-width:30ch}
+h3{font-size:21px;line-height:1.2;margin-bottom:6px}
+p{margin:0 0 12px}
+.tab{display:inline-block;background:var(--red);color:#fff;font-weight:700;font-size:15px;padding:12px 16px 10px}
+.top{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:24px 48px;align-items:end;margin-bottom:30px}
+.dek{font-size:18px;max-width:62ch;margin:0}
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-top:2px solid var(--ink)}
+.figs div{padding:10px 12px 10px 0;border-bottom:1px solid var(--rule)}
+.figs b{display:block;font:600 clamp(28px,3.6vw,40px)/1.1 var(--serif)}
+.figs span{font-size:14px;color:var(--mute)}
+@media(max-width:820px){.top{grid-template-columns:minmax(0,1fr)}}
+figure{margin:0}
+figcaption{font-size:14px;color:var(--mute);margin-top:12px;max-width:85ch}
+svg{display:block;width:100%;height:auto;color:var(--ink)}
+.diagram{overflow-x:auto}
+.diagram svg{min-width:860px}
+.diagram.sm svg{min-width:720px}
+.sep{stroke:var(--rule);stroke-width:1;fill:none}
+.lane{stroke:var(--rule);stroke-width:1.5;fill:none;stroke-dasharray:4 6}
+.bx{fill:var(--bg);stroke:var(--ink);stroke-width:1.5}
+.bp{fill:var(--panel)}
+.core{fill:var(--slate)}
+.dead{fill:none;stroke:var(--mute);stroke-width:1.5;stroke-dasharray:6 5}
+.ln{stroke:var(--ink);stroke-width:1.5;fill:none}
+.dash{stroke-dasharray:4 4}
+.lr{stroke:var(--red);stroke-width:2;fill:none;stroke-dasharray:6 4}
+.ah{fill:var(--ink)}.ahr{fill:var(--red)}
+.tt{fill:var(--ink);font:600 15px Inter,sans-serif}
+.ts{fill:var(--mute);font:13px Inter,sans-serif}
+.tm{fill:var(--ink);font:12.5px ui-monospace,Consolas,monospace}
+.tl{fill:var(--mute);font:600 12.5px Inter,sans-serif}
+.tq{fill:var(--mute);font:600 14px Inter,sans-serif}
+.tr{fill:var(--red);font:600 13px Inter,sans-serif}
+.tmr{fill:var(--red);font:600 12.5px ui-monospace,Consolas,monospace}
+.on{fill:var(--on)}
+.mid{text-anchor:middle}
+nav{border-block:1px solid var(--rule);background:var(--bg);z-index:5}
+nav .scroll{display:flex;gap:2px;white-space:nowrap}
+nav a{text-decoration:none;font-size:14px;font-weight:500;padding:12px 10px;display:inline-flex;align-items:center;min-height:44px}
+nav a:hover,nav a:focus-visible{color:var(--red)}
+a:focus-visible{outline:2px solid var(--slate);outline-offset:2px}
+@media(min-width:900px){nav{position:sticky;top:0}}
+section{padding:52px 0;border-bottom:1px solid var(--rule)}
+.lead{max-width:70ch;font-size:17px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 48px;margin-bottom:28px}
+@media(max-width:820px){.cols{grid-template-columns:minmax(0,1fr)}}
+.legend{display:flex;flex-wrap:wrap;gap:10px 22px;font-size:14px;color:var(--mute);margin:4px 0 30px}
+.legend i{display:inline-block;width:34px;height:18px;vertical-align:-4px;margin-right:8px;font-style:normal}
+.legend .lt{background:var(--ink);border-radius:9px}
+.legend .lq{background:var(--panel);clip-path:polygon(8px 0,calc(100% - 8px) 0,100% 50%,calc(100% - 8px) 100%,8px 100%,0 50%)}
+.legend .lr2{border:2px solid var(--red);border-radius:2px}
+.fg{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:32px 56px;align-items:start}
+@media(max-width:860px){.fg{grid-template-columns:minmax(0,1fr)}}
+.flow{list-style:none;margin:0;padding:0;display:grid;gap:30px;max-width:580px}
+.flow>li{position:relative;border:1.5px solid var(--ink);border-radius:3px;padding:10px 14px;background:var(--bg)}
+.flow>li+li::before{content:"";position:absolute;left:50%;top:-31.5px;height:22px;border-left:1.5px solid var(--ink)}
+.flow>li+li::after{content:"";position:absolute;left:calc(50% - 5.25px);top:-9.5px;border:6px solid transparent;border-top:8px solid var(--ink);border-bottom:0}
+.flow>li.t{border-radius:999px;background:var(--ink);color:var(--bg);text-align:center;font-weight:600;padding:10px 22px}
+.flow>li.t code{color:var(--bg)}
+.flow>li.q{border:0;padding:0;background:none}
+.flow>li.q>div{clip-path:polygon(18px 0,calc(100% - 18px) 0,100% 50%,calc(100% - 18px) 100%,18px 100%,0 50%);background:var(--panel);padding:12px 36px;text-align:center}
+.flow>li.r{border-color:var(--red);box-shadow:0 0 0 1px var(--red)}
+.w{display:block;margin-top:4px;color:var(--mute);font:13px/1.4 var(--mono)}
+.no{display:block;color:var(--red);font-size:14px;font-weight:500;margin-top:4px}
+.flag{display:inline-block;margin-top:6px;color:var(--red);font-size:13.5px;font-weight:600}
+.notes h3{margin-bottom:4px}
+.notes ul{list-style:none;margin:0;padding:0}
+.notes li{padding:12px 0;border-bottom:1px solid var(--rule)}
+.notes li:last-child{border-bottom:0}
+.src{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px 32px;margin-bottom:24px}
+@media(max-width:860px){.src{grid-template-columns:minmax(0,1fr)}}
+.src>div{border-top:5px solid var(--ink)}
+.src>div.c{border-color:var(--slate)}
+.src>div.d{border-color:var(--mute)}
+.src h3{margin:12px 0 2px}
+.src .k{font-size:14px;color:var(--mute);margin-bottom:6px}
+.src dl{margin:0}
+.src dt{font-weight:600;padding-top:12px;border-top:1px solid var(--rule);margin-top:12px}
+.src dd{margin:2px 0 0;font-size:15px}
+table{width:100%;border-collapse:collapse;margin-top:8px}
+th,td{text-align:left;padding:11px 14px 11px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-size:14px;color:var(--mute);font-weight:600;border-bottom:2px solid var(--ink)}
+.pts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 48px}
+@media(max-width:760px){.pts{grid-template-columns:minmax(0,1fr)}}
+.pts>div{padding:18px 0;border-top:1px solid var(--rule)}
+.pts p{margin:0}
+.neg article{display:grid;grid-template-columns:170px minmax(0,1fr);gap:6px 32px;padding:24px 12px;margin:0 -12px;border-top:1px solid var(--rule)}
+.neg article:target{background:var(--panel)}
+.sev{font-weight:700;font-size:15px}
+.sev.a{color:var(--red)}
+.sev.m{color:var(--ink)}
+.sev.b{color:var(--mute)}
+.neg p{max-width:78ch}
+.ref{font-size:14px;color:var(--mute)}
+@media(max-width:700px){.neg article{grid-template-columns:minmax(0,1fr)}}
+.steps{margin:0;padding-left:1.6em;max-width:80ch}
+.steps li{padding:10px 0 10px 6px;border-bottom:1px solid var(--rule)}
+.steps li::marker{font:600 20px var(--serif);color:var(--red)}
+.steps .fx{display:block;font-size:14px;color:var(--mute)}
+.verdict{font:600 clamp(22px,2.6vw,28px)/1.25 var(--serif);max-width:44ch;margin:0 0 26px}
+footer{padding:28px 0 48px;font-size:14px;color:var(--mute)}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="wrap">
+  <div class="tab">Ledger-GRPC</div>
+  <h1>Arquitetura limpa em Rust, mas ainda um protótipo de nó único</h1>
+  <div class="top">
+    <p class="dek">Um serviço gRPC que mantém várias cadeias de blocos independentes, os <em>grafos</em>, num só processo. Elas se ligam por hashes e são gravadas no RocksDB. O ponto forte é a organização do código. Os riscos estão na concorrência, na atomicidade das gravações e no formato do hash. Serve muito bem para estudo e portfólio, mas ainda não para guardar dados que importam.</p>
+    <div class="figs">
+      <div><b>9</b><span>RPCs no contrato gRPC</span></div>
+      <div><b>1.782</b><span>linhas de Rust em <code>code/src</code></span></div>
+      <div><b>14</b><span>testes (12 unitários, 2 de integração)</span></div>
+      <div><b>6.787</b><span>linhas de documentação, 3,8× o código</span></div>
+    </div>
+  </div>
+
+  <figure>
+    <div class="diagram">
+    <svg viewBox="0 0 1200 700" role="img" aria-label="Arquitetura em camadas: clientes gRPC chamam o servidor tonic, que delega ao LedgerServiceImpl. O serviço usa o domínio e o repositório, que grava no RocksDB por meio do adaptador. Os casos de uso existem, mas nenhum RPC os usa.">
+      <defs>
+        <marker id="a1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker>
+      </defs>
+      <path class="sep" d="M0 118H1200M0 268H1200M0 428H1200M0 578H1200"/>
+      <text class="tl" x="0" y="18">Clientes</text>
+      <text class="tl" x="0" y="140">infrastructure/grpc</text>
+      <text class="tl" x="0" y="290">application</text>
+      <text class="tl" x="0" y="450">domain e persistence</text>
+      <text class="tl" x="0" y="600">armazenamento</text>
+
+      <rect class="bx" x="330" y="34" width="190" height="56" rx="4"/>
+      <text class="tt mid" x="425" y="58">client_example.rs</text>
+      <text class="ts mid" x="425" y="78">demo ponta a ponta</text>
+      <rect class="bx" x="545" y="34" width="190" height="56" rx="4"/>
+      <text class="tt mid" x="640" y="58">grpcurl</text>
+      <text class="ts mid" x="640" y="78">scripts/test_grpc.sh</text>
+      <rect class="bx" x="760" y="34" width="190" height="56" rx="4"/>
+      <text class="tt mid" x="855" y="58">outro cliente gRPC</text>
+      <text class="ts mid" x="855" y="78">qualquer linguagem</text>
+      <path class="ln" d="M425 90V104M640 90V104M855 90V104M425 104H855"/>
+      <path class="ln" d="M640 104V154" marker-end="url(#a1)"/>
+      <text class="ts" x="652" y="140">gRPC · HTTP/2 · protobuf</text>
+
+      <rect class="bx" x="200" y="158" width="250" height="64" rx="4"/>
+      <text class="tt mid" x="325" y="185">ledger.proto</text>
+      <text class="ts mid" x="325" y="207">build.rs gera cliente e servidor</text>
+      <path class="ln" d="M450 190H514" marker-end="url(#a1)"/>
+      <text class="ts mid" x="482" y="182">gera</text>
+      <rect class="bx" x="520" y="158" width="240" height="64" rx="4"/>
+      <text class="tt mid" x="640" y="185">server.rs (tonic)</text>
+      <text class="ts mid" x="640" y="207">9 RPCs em 0.0.0.0:50051</text>
+      <rect class="bx" x="830" y="158" width="300" height="64" rx="4"/>
+      <text class="tt mid" x="980" y="185">main.rs</text>
+      <text class="ts mid" x="980" y="207">config.json → Settings → monta tudo</text>
+      <path class="ln" d="M830 190H766" marker-end="url(#a1)"/>
+      <text class="ts mid" x="798" y="182">inicia</text>
+
+      <path class="ln" d="M640 222V294" marker-end="url(#a1)"/>
+      <text class="ts" x="652" y="256">delega em 1 linha → handle_*</text>
+
+      <rect class="dead" x="160" y="298" width="250" height="88" rx="4"/>
+      <text class="tq mid" x="285" y="326">use_cases +</text>
+      <text class="tq mid" x="285" y="346">ValidationService</text>
+      <text class="ts mid" x="285" y="372">nenhum RPC chega aqui</text>
+      <rect class="core" x="450" y="298" width="380" height="88" rx="4"/>
+      <text class="tt on mid" x="640" y="327">LedgerServiceImpl</text>
+      <text class="ts on mid" x="640" y="349">toda a lógica dos 9 RPCs (handle_*)</text>
+      <text class="tm on mid" x="640" y="371">cache: RwLock&lt;HashMap&lt;id, Graph&gt;&gt;</text>
+      <path class="ln dash" d="M830 342H870"/>
+      <rect class="bp" x="870" y="298" width="290" height="88" rx="4"/>
+      <text class="tt mid" x="1015" y="327">cache em memória</text>
+      <text class="ts mid" x="1015" y="349">preenchido só no startup e no</text>
+      <text class="ts mid" x="1015" y="369">CreateGraph; lido por 5 RPCs</text>
+
+      <path class="ln" d="M560 386V420H365V454" marker-end="url(#a1)"/>
+      <text class="ts mid" x="462" y="412">cria · minera · valida</text>
+      <path class="ln" d="M720 386V420H775V454" marker-end="url(#a1)"/>
+      <text class="ts" x="790" y="412">Arc&lt;dyn LedgerRepository&gt;</text>
+
+      <rect class="bx" x="200" y="458" width="330" height="80" rx="4"/>
+      <text class="tt mid" x="365" y="484">domain (sem I/O)</text>
+      <text class="ts mid" x="365" y="505">Block · LedgerGraph · GraphType</text>
+      <text class="ts mid" x="365" y="524">SHA-256 · prova de trabalho · validação</text>
+      <rect class="bx" x="640" y="458" width="270" height="80" rx="4"/>
+      <text class="tt mid" x="775" y="484">LedgerRepositoryImpl</text>
+      <text class="ts mid" x="775" y="505">monta chaves · serializa com bincode</text>
+      <text class="ts mid" x="775" y="524">+ um segundo cache de grafos</text>
+      <path class="ln" d="M910 498H954" marker-end="url(#a1)"/>
+      <rect class="bx" x="960" y="458" width="200" height="80" rx="4"/>
+      <text class="tt mid" x="1060" y="484">RocksDbAdapter</text>
+      <text class="ts mid" x="1060" y="505">put · get · exists</text>
+      <text class="ts mid" x="1060" y="524">batch_put sem uso</text>
+
+      <path class="ln" d="M1060 538V586" marker-end="url(#a1)"/>
+      <rect class="bp" x="200" y="596" width="710" height="88" rx="4"/>
+      <text class="tm" x="220" y="624">block:{graph_id}:{altura:020} → Block</text>
+      <text class="tm" x="560" y="624">block_hash:{graph_id}:{hash} → altura</text>
+      <text class="tm" x="220" y="648">latest:{graph_id} → altura</text>
+      <text class="tm" x="560" y="648">graph:{graph_id} → grafo sem chain</text>
+      <text class="tm" x="220" y="672">graph_list → lista de ids</text>
+      <text class="ts" x="560" y="672">valores em bincode ou u64 little-endian</text>
+      <path class="ln dash" d="M910 640H958"/>
+      <path class="bx" d="M960 604V668A100 14 0 0 0 1160 668V604"/>
+      <ellipse class="bx" cx="1060" cy="604" rx="100" ry="14"/>
+      <text class="tt mid" x="1060" y="644">RocksDB</text>
+      <text class="ts mid" x="1060" y="664">./data/ledger</text>
+    </svg>
+    </div>
+    <figcaption>Toda requisição desce do cliente ao RocksDB passando por uma única classe de serviço, que concentra a lógica e o cache de grafos. Os casos de uso tracejados existem no código, mas nenhum RPC os chama.</figcaption>
+  </figure>
+</header>
+
+<nav aria-label="Seções">
+  <div class="wrap scroll">
+    <a href="#o-que-e">O que é</a>
+    <a href="#inicializacao">Inicialização</a>
+    <a href="#creategraph">CreateGraph</a>
+    <a href="#addblock">AddBlock</a>
+    <a href="#leituras">Leituras</a>
+    <a href="#dados">Dados</a>
+    <a href="#positivos">Pontos positivos</a>
+    <a href="#negativos">Pontos negativos</a>
+    <a href="#prioridades">Prioridades</a>
+  </div>
+</nav>
+
+<main>
+<section id="o-que-e">
+  <div class="wrap">
+    <h2>Um registro append-only com várias cadeias, não uma rede blockchain</h2>
+    <div class="cols">
+      <p class="lead">O processo mantém vários <strong>grafos</strong>: cadeias independentes, cada uma com bloco gênesis, dificuldade de prova de trabalho e um tipo (Transaction, Identity, Asset, Audit ou Custom). Cada bloco guarda um texto livre em <code>data</code>, o hash do bloco anterior e, se quiser, hashes de blocos de outros grafos em <code>cross_references</code>. É isso que o projeto chama de blockchain multi-grafo.</p>
+      <p class="lead">Tudo roda num único processo: nove RPCs gRPC na porta 50051, cache dos grafos em memória e RocksDB para os blocos. Não há rede de nós, consenso, assinaturas nem autenticação, e a prova de trabalho com dificuldade 2 é demonstrativa. Na prática é um serviço de registro com evidência de adulteração e um ótimo laboratório de Rust: o próprio README se apresenta como guia de estudos.</p>
+    </div>
+    <figure>
+      <div class="diagram sm">
+      <svg viewBox="0 0 1040 400" role="img" aria-label="Três grafos independentes: transactions com quatro blocos, identity com dois e assets só com o gênesis. Cada bloco aponta para o anterior por previous_hash, e o bloco 1 de identity cita o bloco 3 de transactions em cross_references.">
+        <defs>
+          <marker id="a2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" class="ah"/></marker>
+          <marker id="a3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z" class="ahr"/></marker>
+        </defs>
+        <text class="tt" x="0" y="56">transactions</text><text class="ts" x="0" y="76">tipo Transaction</text>
+        <text class="tt" x="0" y="196">identity</text><text class="ts" x="0" y="216">tipo Identity</text>
+        <text class="tt" x="0" y="336">assets</text><text class="ts" x="0" y="356">tipo Asset</text>
+        <path class="lane" d="M160 202H636M160 342H876"/>
+
+        <rect class="bx" x="160" y="20" width="140" height="84" rx="4"/>
+        <text class="tt" x="172" y="44">#0 gênesis</text><text class="tm" x="172" y="64">hash 7c1a…</text><text class="tm" x="172" y="82">prev 0</text>
+        <rect class="bx" x="400" y="20" width="140" height="84" rx="4"/>
+        <text class="tt" x="412" y="44">#1 · altura 1</text><text class="tm" x="412" y="64">hash 00e4…</text><text class="tm" x="412" y="82">prev 7c1a…</text>
+        <rect class="bx" x="640" y="20" width="140" height="84" rx="4"/>
+        <text class="tt" x="652" y="44">#2 · altura 2</text><text class="tm" x="652" y="64">hash 0031…</text><text class="tm" x="652" y="82">prev 00e4…</text>
+        <rect class="bx" x="880" y="20" width="140" height="84" rx="4"/>
+        <text class="tt" x="892" y="44">#3 · altura 3</text><text class="tm" x="892" y="64">hash 00b9…</text><text class="tm" x="892" y="82">prev 0031…</text>
+        <path class="ln" d="M400 62H304M640 62H544M880 62H784" marker-end="url(#a2)"/>
+        <text class="ts mid" x="350" y="54">previous_hash</text>
+
+        <rect class="bx" x="640" y="160" width="140" height="84" rx="4"/>
+        <text class="tt" x="652" y="184">#0 gênesis</text><text class="tm" x="652" y="204">hash d27f…</text><text class="tm" x="652" y="222">prev 0</text>
+        <rect class="bx" x="880" y="160" width="140" height="84" rx="4"/>
+        <text class="tt" x="892" y="182">#1 · altura 1</text><text class="tm" x="892" y="200">hash 0058…</text><text class="tm" x="892" y="217">prev d27f…</text><text class="tmr" x="892" y="235">refs 00b9…</text>
+        <path class="ln" d="M880 202H784" marker-end="url(#a2)"/>
+        <path class="lr" d="M950 160V110" marker-end="url(#a3)"/>
+        <text class="tr" x="938" y="138" text-anchor="end">cross_references</text>
+
+        <rect class="bx" x="880" y="300" width="140" height="84" rx="4"/>
+        <text class="tt" x="892" y="324">#0 gênesis</text><text class="tm" x="892" y="344">hash 4a90…</text><text class="tm" x="892" y="362">prev 0</text>
+      </svg>
+      </div>
+      <figcaption>Os três grafos que o <code>client_example</code> cria (os hashes são ilustrativos). Cada grafo é uma cadeia própria ligada por <code>previous_hash</code>. O bloco 1 de identity cita, por hash, o bloco 3 de transactions. Os gênesis não começam com "00" porque não passam por mineração. O vínculo entre grafos só é conferido no CrossValidateGraphs, nunca no AddBlock.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section id="inicializacao">
+  <div class="wrap">
+    <h2>Inicialização: o processo relê todos os blocos de todos os grafos antes de abrir a porta</h2>
+    <div class="legend">
+      <span><i class="lt"></i>início e fim</span>
+      <span><i class="lq"></i>decisão (descer = sim)</span>
+      <span><i class="lr2"></i>ponto de risco, com link para a análise</span>
+    </div>
+    <div class="fg">
+      <ol class="flow">
+        <li class="t"><code>cargo run --bin ledger-grpc</code> na raiz do repositório</li>
+        <li>Liga o <code>tracing</code>: o nível vem de <code>RUST_LOG</code> ou fica em "info"<span class="w">main.rs:9</span></li>
+        <li class="q"><div>O <code>config.json</code> existe no diretório atual?<span class="no">não → cria com Settings::default() e grava o arquivo</span><span class="w">settings.rs:51</span></div></li>
+        <li>Cria <code>./data/ledger</code> e abre o RocksDB (<code>create_if_missing</code>)<span class="w">main.rs:23 · rocksdb_adapter.rs:14</span></li>
+        <li>Monta <code>LedgerRepositoryImpl</code> e <code>LedgerServiceImpl</code>, cada um com um cache vazio<span class="w">main.rs:28-31</span></li>
+        <li class="r"><code>initialize()</code>: lê <code>graph_list</code> e, para cada grafo, busca do bloco 0 até <code>latest</code>; coloca tudo no cache<span class="w">ledger_service.rs:27-56</span><a class="flag" href="#ram">risco: a cadeia inteira fica na memória</a></li>
+        <li><code>start_grpc_server</code>: o tonic escuta em <code>0.0.0.0:50051</code><span class="w">server.rs:88</span></li>
+        <li class="t">Pronto para receber requisições</li>
+      </ol>
+      <div class="notes">
+        <h3>O que observar</h3>
+        <ul>
+          <li>Os caminhos são relativos ao diretório de onde o comando roda. Rodar de dentro de <code>code/</code> cria um segundo <code>config.json</code> e uma segunda base.</li>
+          <li>A injeção de dependência é manual e legível: quatro linhas montam a pilha inteira.</li>
+          <li><code>default_difficulty</code> e <code>max_block_size</code> são lidos do JSON e nunca usados.</li>
+          <li>O tempo de startup cresce com a soma dos blocos de todos os grafos.</li>
+          <li><code>cargo build</code> sem <code>--bin</code> falha: o <code>Cargo.toml</code> declara <code>src/bin/http_proxy.rs</code>, que não existe.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="creategraph">
+  <div class="wrap">
+    <h2>CreateGraph: o gênesis vai para o disco antes de o grafo entrar no cache</h2>
+    <div class="fg">
+      <ol class="flow">
+        <li class="t">CreateGraph(graph_id, graph_type, description)</li>
+        <li class="q"><div>A chave <code>graph:{id}</code> está livre no RocksDB?<span class="no">não → success:false, "already exists"</span><span class="w">ledger_service.rs:321</span></div></li>
+        <li class="r"><code>LedgerGraph::new</code>: gênesis com <code>previous_hash</code> "0", altura 0 e sem mineração; dificuldade fixa em 2<span class="w">ledger_service.rs:346 · block.rs:47</span><a class="flag" href="#concorrencia">risco: duas criações simultâneas passam pela verificação</a></li>
+        <li><code>save_block(gênesis)</code>: três puts (<code>block</code>, <code>block_hash</code>, <code>latest</code>)<span class="no">erro → success:false</span><span class="w">repository.rs:54</span></li>
+        <li><code>save_graph</code>: grava <code>graph:{id}</code> sem a chain, atualiza o cache do repositório e o <code>graph_list</code><span class="no">erro → success:false, com o gênesis já gravado</span><span class="w">repository.rs:129</span></li>
+        <li>Insere no cache do serviço, num bloco curto de lock<span class="w">ledger_service.rs:390</span></li>
+        <li class="t">success:true + GraphInfo</li>
+      </ol>
+      <div class="notes">
+        <h3>O que observar</h3>
+        <ul>
+          <li>Entre a verificação e o insert não há trava. Duas chamadas simultâneas com o mesmo id respondem success:true, e a segunda sobrescreve o gênesis da primeira no disco.</li>
+          <li>A gravação acontece em etapas. Se o processo cair entre <code>save_block</code> e <code>save_graph</code>, fica no disco um gênesis órfão que nenhum RPC enxerga.</li>
+          <li>O lock do cache só é segurado no insert. Essa é a correção do deadlock descrita em <code>docs/BUG_FIX_GRAPH_CREATION.md</code>, e está certa.</li>
+          <li>O <code>graph_type</code> chega como número: qualquer valor desconhecido, como 99 ou -1, vira Custom sem aviso.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="addblock">
+  <div class="wrap">
+    <h2>AddBlock: minera e grava com o lock global do cache seguro o tempo todo</h2>
+    <div class="fg">
+      <ol class="flow">
+        <li class="t">AddBlock(graph_id, data, cross_references)</li>
+        <li class="r">Pega o <strong>write lock</strong> do HashMap de grafos, que só é solto no fim do handler<span class="w">ledger_service.rs:66</span><a class="flag" href="#lock">risco: lock global</a></li>
+        <li class="q"><div>O grafo está no cache?<span class="no">não → success:false, "Graph not found"</span></div></li>
+        <li>Lê o último bloco: <code>previous_hash</code> recebe o hash dele e a altura soma 1<span class="w">ledger_service.rs:79</span></li>
+        <li class="r"><code>Block::new</code>: timestamp atual, nonce 0, hash SHA-256 de previous_hash + timestamp + data + nonce + altura + graph_id + refs<span class="w">block.rs:21 · block.rs:59</span><a class="flag" href="#hash">risco: concatenação sem separador</a></li>
+        <li class="q"><div>O <code>previous_hash</code> e a altura batem com o topo da cadeia?<span class="no">não → success:false</span><span class="w">graph.rs:70</span></div></li>
+        <li class="r"><code>mine_block(2)</code>: soma 1 ao nonce até o hash começar com "00" (cerca de 256 tentativas), usando CPU dentro do runtime async<span class="w">graph.rs:80 · block.rs:82</span><a class="flag" href="#lock">risco: CPU com o lock seguro</a></li>
+        <li>Confere hash e dificuldade, faz <code>push</code> na chain em memória e devolve o bloco minerado<span class="w">graph.rs:83-92</span></li>
+        <li class="r"><code>save_block(bloco minerado).await</code>, ainda com o lock: três puts separados<span class="no">erro → success:false, mas o bloco já ficou na memória</span><span class="w">ledger_service.rs:106</span><a class="flag" href="#atomic">risco: memória e disco divergem</a></li>
+        <li class="t">success:true + bloco minerado</li>
+      </ol>
+      <div class="notes">
+        <h3>O que observar</h3>
+        <ul>
+          <li><code>cross_references</code> não é verificado aqui: qualquer string entra. A conferência só acontece no CrossValidateGraphs, que descarta o erro. <a class="flag" href="#refs">ver análise</a></li>
+          <li>O lock vale para o mapa inteiro, não para um grafo. Dois AddBlock em grafos diferentes esperam um pelo outro, e ListGraphs, GetGraphInfo, VerifyGraph e CrossValidate param enquanto um bloco é minerado e gravado.</li>
+          <li>Com dificuldade 2 a espera é curta. Com a dificuldade configurável que o <code>config.json</code> sugere, um único AddBlock pode travar o serviço.</li>
+          <li>Gravar o bloco <em>minerado</em>, e não o de entrada, foi a correção de <code>docs/BUG_FIX_HASH_LINKAGE.md</code>, e está certa.</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="leituras">
+  <div class="wrap">
+    <h2>Os nove RPCs leem de dois lugares diferentes</h2>
+    <p class="lead">O serviço tem duas fontes de verdade. Quem lê o cache não enxerga o que está só no disco, e o contrário também vale. Hoje elas coincidem porque o cache é preenchido no startup e no CreateGraph, e só este processo escreve no RocksDB.</p>
+    <div class="src">
+      <div class="c">
+        <h3>Só o cache em memória</h3>
+        <div class="k">4 RPCs · read lock</div>
+        <dl>
+          <dt>ListGraphs</dt><dd>Percorre o HashMap inteiro, sem paginação.</dd>
+          <dt>GetGraphInfo</dt><dd>Revalida a cadeia inteira com <code>is_valid()</code> a cada chamada.</dd>
+          <dt>VerifyGraph</dt><dd>Confere hash, encadeamento, dificuldade e altura; o campo <code>errors</code> sempre volta vazio.</dd>
+          <dt>CrossValidateGraphs</dt><dd>Roda <code>is_valid()</code> em todos os grafos e procura cada referência em todos os outros.</dd>
+        </dl>
+      </div>
+      <div>
+        <h3>Cache e disco</h3>
+        <div class="k">2 RPCs · escrevem nos dois</div>
+        <dl>
+          <dt>CreateGraph</dt><dd>Verifica no disco, grava no disco e depois insere no cache.</dd>
+          <dt>AddBlock</dt><dd>Minera e faz push na memória, depois grava no disco, tudo com o write lock.</dd>
+        </dl>
+      </div>
+      <div class="d">
+        <h3>Só o RocksDB</h3>
+        <div class="k">3 RPCs · sem lock</div>
+        <dl>
+          <dt>GetBlock</dt><dd><code>block_hash:{id}:{hash}</code> → altura → <code>block:{id}:{altura}</code></dd>
+          <dt>GetLatestBlock</dt><dd><code>latest:{id}</code> → altura → bloco</dd>
+          <dt>GetBlockRange</dt><dd>Um get por altura, de <code>start</code> até <code>end</code>, sem limite. <a class="flag" href="#range">risco: derruba o servidor</a></dd>
+        </dl>
+      </div>
+    </div>
+    <p class="ref">Consequência: um grafo que está no disco mas fora do cache responde "not found" em GetGraphInfo e AddBlock, enquanto GetBlock o encontra normalmente.</p>
+  </div>
+</section>
+
+<section id="dados">
+  <div class="wrap">
+    <h2>Dados: cinco prefixos de chave num único espaço do RocksDB</h2>
+    <p class="lead">O <code>LedgerGraph</code> é gravado sem a <code>chain</code> (o campo é <code>#[serde(skip)]</code>). Os blocos são gravados um a um e remontados no startup. Tudo é serializado com bincode 1.x, sem versão: adicionar um campo em <code>Block</code> deixa ilegíveis os dados já gravados.</p>
+    <table class="stack">
+      <thead><tr><th>Chave</th><th>Valor</th><th>Gravada por</th><th>Lida por</th></tr></thead>
+      <tbody>
+        <tr><td><code>block:{graph_id}:{altura:020}</code></td><td>Block (bincode)</td><td>save_block</td><td>GetBlock, GetLatestBlock, GetBlockRange, startup</td></tr>
+        <tr><td><code>block_hash:{graph_id}:{hash}</code></td><td>altura (u64 LE)</td><td>save_block</td><td>GetBlock</td></tr>
+        <tr><td><code>latest:{graph_id}</code></td><td>altura (u64 LE)</td><td>save_block</td><td>GetLatestBlock, startup</td></tr>
+        <tr><td><code>graph:{graph_id}</code></td><td>LedgerGraph sem chain (bincode)</td><td>save_graph</td><td>CreateGraph (existe?), startup</td></tr>
+        <tr><td><code>graph_list</code></td><td>Vec&lt;String&gt; (bincode)</td><td>save_graph</td><td>startup</td></tr>
+      </tbody>
+    </table>
+    <p class="ref" style="margin-top:14px">A altura com 20 dígitos mantém a ordem lexicográfica igual à numérica, mas nenhum código usa iteração por prefixo: <code>get_keys_with_prefix</code> varre o banco inteiro e só aparece em teste.</p>
+  </div>
+</section>
+
+<section id="positivos">
+  <div class="wrap">
+    <h2>O que está bom</h2>
+    <div class="pts">
+      <div><h3>Camadas que respeitam a direção</h3><p>O <code>domain</code> não faz I/O, o <code>server.rs</code> só delega para <code>handle_*</code> e o serviço depende de um trait (<code>Arc&lt;dyn LedgerRepository&gt;</code>). Trocar o banco ou testar com um repositório falso é simples.</p></div>
+      <div><h3>Contrato gRPC como fonte única</h3><p>O <code>ledger.proto</code> gera cliente e servidor no build. O <code>client_example</code> usa o mesmo código gerado, e o <code>test_grpc.sh</code> exercita cada RPC com grpcurl.</p></div>
+      <div><h3>Esquema de chaves bem pensado</h3><p>Altura com zeros à esquerda, índice hash → altura e ponteiro <code>latest</code>: GetBlock e GetLatestBlock custam duas leituras, sem varredura.</p></div>
+      <div><h3>O hash amarra o bloco à posição</h3><p><code>graph_id</code>, altura e <code>cross_references</code> entram no SHA-256. Um bloco não pode ser movido para outro grafo ou outra altura sem quebrar a cadeia.</p></div>
+      <div><h3>Bugs investigados e documentados</h3><p>A perda de encadeamento e o deadlock no CreateGraph têm causa, correção e regra registradas em <code>docs/BUG_FIX_*</code>, e o <code>CLAUDE.md</code> transforma isso em regras para quem mexer depois.</p></div>
+      <div><h3>Testes isolados</h3><p>Testes unitários ficam ao lado do código. Os de integração usam <code>tempfile::tempdir()</code>, então não há nada para limpar entre execuções.</p></div>
+      <div><h3>Base técnica moderna</h3><p>Rust 2021, tokio, tonic e prost, logs com <code>tracing</code> e nível por <code>RUST_LOG</code>. Os perfis de build usam LTO no release e otimizam as dependências no dev.</p></div>
+      <div><h3>Valor didático alto</h3><p>O README e os tutoriais em pt-BR ensinam Rust usando o próprio projeto. É um portfólio convincente de arquitetura em camadas e de padrões (Repository, Strategy, Adapter).</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="negativos" class="neg">
+  <div class="wrap">
+    <h2>O que precisa de atenção</h2>
+
+    <article id="rede">
+      <div class="sev a">gravidade alta<br><span class="ref">conceitual</span></div>
+      <div>
+        <h3>Não é uma blockchain distribuída</h3>
+        <p>O serviço é um processo só, sem consenso, P2P, assinaturas, TLS ou autenticação: qualquer cliente que alcance a porta 50051 cria grafos e grava blocos. A prova de trabalho com dificuldade 2 custa cerca de 256 hashes, então quem tem acesso ao diretório do RocksDB reescreve e minera de novo a cadeia inteira em milissegundos. O hash só serve como prova de adulteração se for guardado também fora do sistema.</p>
+        <p class="ref">main.rs · server.rs:96 · ledger_service.rs:350</p>
+      </div>
+    </article>
+
+    <article id="range">
+      <div class="sev a">gravidade alta<br><span class="ref">negação de serviço</span></div>
+      <div>
+        <h3>Um GetBlockRange sem limite trava o servidor</h3>
+        <p>Com <code>start_height=0</code> e <code>end_height=u64::MAX</code>, o servidor entra num laço de 2<sup>64</sup> leituras que nunca devolve a thread. O método é <code>async</code>, mas não tem nenhum <code>await</code> de verdade. Poucas chamadas assim ocupam todos os workers do tokio. O ListGraphs também não pagina.</p>
+        <p class="ref">repository.rs:112-127 · ledger_service.rs:407</p>
+      </div>
+    </article>
+
+    <article id="hash">
+      <div class="sev a">gravidade alta<br><span class="ref">integridade</span></div>
+      <div>
+        <h3>O hash concatena os campos sem separador</h3>
+        <p>Os campos <code>data</code> e <code>nonce</code> entram colados na string do hash. Um bloco com data "valor=100" e nonce 237 tem o mesmo hash que um com data "valor=1002" e nonce 37. Isso permite alterar o conteúdo gravado e ainda passar no VerifyGraph. Além disso, o gênesis nunca é verificado, porque o laço de <code>is_valid</code> começa no índice 1.</p>
+        <p class="ref">block.rs:59-68 · graph.rs:102</p>
+      </div>
+    </article>
+
+    <article id="atomic">
+      <div class="sev a">gravidade alta<br><span class="ref">consistência</span></div>
+      <div>
+        <h3>Memória e disco podem divergir</h3>
+        <p>O bloco entra na chain em memória antes de ser gravado. Se o <code>save_block</code> falhar, ele fica só na memória e o próximo AddBlock encadeia em cima dele. Depois de reiniciar, falta uma altura no disco e o grafo passa a ser inválido. O <code>save_block</code> faz três puts soltos, embora o <code>batch_put</code> (WriteBatch atômico) exista e não seja usado.</p>
+        <p class="ref">graph.rs:91 · ledger_service.rs:106 · repository.rs:54-70 · rocksdb_adapter.rs:84</p>
+      </div>
+    </article>
+
+    <article id="lock">
+      <div class="sev m">gravidade média<br><span class="ref">concorrência</span></div>
+      <div>
+        <h3>Um lock global durante a mineração e a gravação</h3>
+        <p>O <code>handle_add_block</code> segura o write lock do mapa inteiro enquanto minera (trabalho de CPU, sem <code>spawn_blocking</code>) e durante o <code>save_block().await</code>. É justamente o que o <code>CLAUDE.md</code> proíbe. Hoje não causa deadlock porque o <code>save_block</code> não toca nesse lock, mas o serviço inteiro passa a atender uma escrita por vez.</p>
+        <p class="ref">ledger_service.rs:66-112</p>
+      </div>
+    </article>
+
+    <article id="refs">
+      <div class="sev m">gravidade média<br><span class="ref">regra de negócio</span></div>
+      <div>
+        <h3>As referências cruzadas quase não são verificadas</h3>
+        <p>O AddBlock aceita qualquer string em <code>cross_references</code>. O CrossValidateGraphs descarta o erro (<code>Err(_e)</code>), não diz qual grafo ou referência falhou, e o <code>graph_statuses</code> continua mostrando <code>true</code> para o grafo culpado. A busca é linear em todos os blocos de todos os grafos.</p>
+        <p class="ref">ledger_service.rs:262-266 · graph.rs:141-170</p>
+      </div>
+    </article>
+
+    <article id="ram">
+      <div class="sev m">gravidade média<br><span class="ref">escala</span></div>
+      <div>
+        <h3>A cadeia inteira mora na memória</h3>
+        <p>O <code>initialize()</code> carrega todos os blocos de todos os grafos, e o GetGraphInfo revalida a cadeia completa a cada chamada. O uso de memória, o tempo de startup e a latência crescem em linha reta com o histórico. Existe ainda um segundo cache no repositório, que fica desatualizado após cada AddBlock. Hoje ele só é lido no startup, mas é uma armadilha.</p>
+        <p class="ref">graph.rs:48 · ledger_service.rs:27-56, 197 · repository.rs:15</p>
+      </div>
+    </article>
+
+    <article id="concorrencia">
+      <div class="sev m">gravidade média<br><span class="ref">API</span></div>
+      <div>
+        <h3>Corrida no CreateGraph e erros sem código gRPC</h3>
+        <p>O CreateGraph verifica e cria sem trava, então duas chamadas simultâneas com o mesmo id passam as duas. Todas as falhas voltam como <code>Ok</code> com <code>success:false</code>, e o cliente não consegue distinguir NOT_FOUND de INTERNAL pelo status. O GetBlockRange perde até a mensagem de erro.</p>
+        <p class="ref">ledger_service.rs:321-395, 425</p>
+      </div>
+    </article>
+
+    <article id="morto">
+      <div class="sev b">gravidade baixa<br><span class="ref">manutenção</span></div>
+      <div>
+        <h3>Código morto, configuração ignorada e build quebrado</h3>
+        <p><code>AddBlockUseCase</code> (que nem minera), <code>VerifyGraphsUseCase</code>, <code>ValidationService</code>, os traits <code>HashCalculator</code> e <code>ProofOfWork</code> e <code>Transaction</code> não são usados por nenhum RPC. <code>axum</code>, <code>hyper</code>, <code>tower</code>, <code>http-body-util</code>, <code>config</code>, <code>thiserror</code>, <code>futures</code> e <code>tokio-stream</code> estão no <code>Cargo.toml</code> sem uso. Pelo código, o <code>ValidationService</code> reprovaria um grafo recém-criado: o gênesis, que não é minerado, só passa no <code>DifficultyValidator</code> uma vez em 256. Por isso, o teste <code>test_validation_service</code> deve falhar na maioria das execuções.</p>
+        <p class="ref">use_cases/ · validation_service.rs:80, 96 · code/Cargo.toml:49-52, 69-75</p>
+      </div>
+    </article>
+
+    <article id="docs">
+      <div class="sev b">gravidade baixa<br><span class="ref">documentação</span></div>
+      <div>
+        <h3>A documentação é maior e mais otimista que o código</h3>
+        <p>São 6.787 linhas de documentação para 1.782 de código. O README, a apresentação executiva e vários guias citam um proxy HTTP, uma bridge C# e a "segurança" da prova de trabalho, coisas que não existem ou não se sustentam. Isso confunde quem chega ao projeto pela documentação.</p>
+        <p class="ref">docs/apresentacao_servico_ledger.md · .github/copilot-instructions.md</p>
+      </div>
+    </article>
+  </div>
+</section>
+
+<section id="prioridades">
+  <div class="wrap">
+    <h2>Por onde eu começaria</h2>
+    <p class="verdict">Veredito: é um ótimo projeto de estudo e portfólio. Antes de guardar dados que importam, precisa resolver os quatro primeiros itens abaixo.</p>
+    <ol class="steps">
+      <li>Limitar o GetBlockRange (por exemplo, no máximo 1.000 blocos por chamada e <code>end</code> até <code>latest</code>) e paginar o ListGraphs.<span class="fx">resolve: GetBlockRange sem limite</span></li>
+      <li>Gravar os três registros do bloco num <code>WriteBatch</code> e só fazer o <code>push</code> na memória depois que o disco confirmar.<span class="fx">resolve: memória e disco divergentes</span></li>
+      <li>Trocar a concatenação por uma codificação canônica (campos com tamanho, ou bincode da struct) e validar também o gênesis. Isso exige migrar os dados existentes.<span class="fx">resolve: hash ambíguo</span></li>
+      <li>Soltar o lock antes do <code>await</code>: copiar o topo, minerar em <code>spawn_blocking</code>, gravar e reabrir o lock para o push, conferindo a altura de novo. Outra opção é usar um lock por grafo.<span class="fx">resolve: lock global</span></li>
+      <li>Validar <code>cross_references</code> no AddBlock e devolver os erros reais em VerifyGraph e CrossValidateGraphs.<span class="fx">resolve: referências cruzadas</span></li>
+      <li>Usar <code>tonic::Status</code> (NOT_FOUND, ALREADY_EXISTS, INVALID_ARGUMENT) e erros tipados com <code>thiserror</code>, que já está nas dependências.<span class="fx">resolve: erros sem código gRPC</span></li>
+      <li>Remover o código morto, as dependências sem uso e o <code>[[bin]]</code> quebrado, ler a dificuldade do <code>config.json</code> e alinhar a documentação.<span class="fx">resolve: manutenção e documentação</span></li>
+      <li>Se o serviço for sair do laboratório: TLS ou mTLS, autenticação por interceptor, assinatura dos blocos e ancoragem externa dos hashes.<span class="fx">resolve: não é uma blockchain distribuída</span></li>
+    </ol>
+  </div>
+</section>
+</main>
+
+<footer class="wrap">
+  Análise do branch <code>main</code> no commit <code>50c3806</code>, feita lendo todo o código em <code>code/</code>. Os testes não puderam ser executados nesta máquina: a compilação do RocksDB parou por falta da libclang (<code>LIBCLANG_PATH</code>), então as afirmações sobre comportamento vêm da leitura do código.
+</footer>
+
+</body>
+</html>

@@ -1,16 +1,16 @@
 use std::sync::Arc;
 use tonic::{transport::Server, Request, Response, Status};
 
-use crate::application::services::blockchain_service::BlockchainServiceImpl;
+use crate::application::services::ledger_service::LedgerServiceImpl;
 
-// Use the generated protobuf module re-exported at `crate::infrastructure::grpc::blockchain`
-use crate::infrastructure::grpc::blockchain::blockchain_service_server::{BlockchainService, BlockchainServiceServer};
-use crate::infrastructure::grpc::blockchain::*;
+// Use the generated protobuf module re-exported at `crate::infrastructure::grpc::ledger`
+use crate::infrastructure::grpc::ledger::ledger_service_server::{LedgerService, LedgerServiceServer};
+use crate::infrastructure::grpc::ledger::*;
 
 /// gRPC server implementation
 /// Delegates to application service layer
 #[tonic::async_trait]
-impl BlockchainService for BlockchainServiceImpl {
+impl LedgerService for LedgerServiceImpl {
     async fn add_block(
         &self,
         request: Request<AddBlockRequest>,
@@ -86,7 +86,7 @@ impl BlockchainService for BlockchainServiceImpl {
 
 /// Starts the gRPC server
 pub async fn start_grpc_server(
-    service: Arc<BlockchainServiceImpl>,
+    service: Arc<LedgerServiceImpl>,
     addr: String,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let addr = addr.parse()?;
@@ -94,7 +94,7 @@ pub async fn start_grpc_server(
     tracing::info!("🚀 Starting gRPC server on {}", addr);
 
     Server::builder()
-        .add_service(BlockchainServiceServer::from_arc(service))
+        .add_service(LedgerServiceServer::from_arc(service))
         .serve(addr)
         .await?;
 

@@ -3,20 +3,20 @@ use std::sync::Arc;
 use tokio::sync::RwLock;
 use tonic::{Response, Status};
 
-use crate::domain::traits::BlockchainRepository;
-use crate::domain::{Block, BlockchainGraph, GraphType};
-use crate::infrastructure::grpc::blockchain::*;
+use crate::domain::traits::LedgerRepository;
+use crate::domain::{Block, LedgerGraph, GraphType};
+use crate::infrastructure::grpc::ledger::*;
 
-/// Main blockchain service (Application Service Layer)
+/// Main ledger service (Application Service Layer)
 /// Orchestrates business logic and coordinates between layers
 /// Follows Single Responsibility Principle
-pub struct BlockchainServiceImpl {
-    repository: Arc<dyn BlockchainRepository>,
-    graphs: Arc<RwLock<HashMap<String, BlockchainGraph>>>,
+pub struct LedgerServiceImpl {
+    repository: Arc<dyn LedgerRepository>,
+    graphs: Arc<RwLock<HashMap<String, LedgerGraph>>>,
 }
 
-impl BlockchainServiceImpl {
-    pub fn new(repository: Arc<dyn BlockchainRepository>) -> Self {
+impl LedgerServiceImpl {
+    pub fn new(repository: Arc<dyn LedgerRepository>) -> Self {
         Self {
             repository,
             graphs: Arc::new(RwLock::new(HashMap::new())),
@@ -25,7 +25,7 @@ impl BlockchainServiceImpl {
 
     /// Initializes the service by loading existing graphs from storage
     pub async fn initialize(&self) -> Result<(), Box<dyn std::error::Error>> {
-        tracing::info!("Initializing blockchain service...");
+        tracing::info!("Initializing ledger service...");
 
         let graphs = self.repository.list_graphs().await?;
         let mut graph_map = self.graphs.write().await;
@@ -343,7 +343,7 @@ impl BlockchainServiceImpl {
 
         // Create new graph
         let graph_type = GraphType::from_i32(request.graph_type);
-        let graph = BlockchainGraph::new(
+        let graph = LedgerGraph::new(
             graph_id.clone(),
             graph_type,
             request.description.clone(),
@@ -414,7 +414,7 @@ impl BlockchainServiceImpl {
             .await
         {
             Ok(blocks) => {
-                let proto_blocks: Vec<crate::infrastructure::grpc::blockchain::Block> =
+                let proto_blocks: Vec<crate::infrastructure::grpc::ledger::Block> =
                     blocks.iter().map(|b| self.block_to_proto(b)).collect();
 
                 Ok(Response::new(GetBlockRangeResponse {
@@ -430,8 +430,8 @@ impl BlockchainServiceImpl {
     }
 
     /// Converts domain Block to proto Block
-    fn block_to_proto(&self, block: &Block) -> crate::infrastructure::grpc::blockchain::Block {
-        crate::infrastructure::grpc::blockchain::Block {
+    fn block_to_proto(&self, block: &Block) -> crate::infrastructure::grpc::ledger::Block {
+        crate::infrastructure::grpc::ledger::Block {
             hash: block.hash.clone(),
             previous_hash: block.previous_hash.clone(),
             timestamp: block.timestamp,

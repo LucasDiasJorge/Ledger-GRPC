@@ -1,6 +1,6 @@
-# Contributing to Blockchain-GRPC
+# Contributing to Ledger-GRPC
 
-First off, thank you for considering contributing to Blockchain-GRPC! 🎉
+First off, thank you for considering contributing to Ledger-GRPC! 🎉
 
 ## Table of Contents
 
@@ -120,12 +120,12 @@ Follow the [Rust Style Guide](https://doc.rust-lang.org/1.0.0/style/). Use `carg
 
 ```rust
 // Good
-pub struct BlockchainGraph { }
+pub struct LedgerGraph { }
 pub fn add_block(&self) { }
 const DEFAULT_DIFFICULTY: usize = 2;
 
 // Bad
-pub struct blockchain_graph { }
+pub struct ledger_graph { }
 pub fn AddBlock(&self) { }
 const default_difficulty: usize = 2;
 ```
@@ -135,7 +135,7 @@ const default_difficulty: usize = 2;
 All public APIs must be documented:
 
 ```rust
-/// Creates a new blockchain graph.
+/// Creates a new ledger graph.
 ///
 /// # Arguments
 ///
@@ -147,7 +147,7 @@ All public APIs must be documented:
 /// # Examples
 ///
 /// ```
-/// let graph = BlockchainGraph::new(
+/// let graph = LedgerGraph::new(
 ///     "transactions".to_string(),
 ///     GraphType::Transaction,
 ///     "Financial transactions".to_string(),

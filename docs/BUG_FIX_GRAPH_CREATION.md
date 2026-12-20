@@ -65,24 +65,24 @@ Adicionados logs em:
 
 ### Logs Esperados em Criação Bem-Sucedida
 ```
-INFO blockchain_grpc::application::services::blockchain_service: 📝 Creating graph 'novo_grafo'
-DEBUG blockchain_grpc::infrastructure::persistence::repository: graph_exists: key graph:novo_grafo exists=false
-INFO blockchain_grpc::infrastructure::persistence::repository: Starting save_graph for graph_id: novo_grafo
-INFO blockchain_grpc::infrastructure::persistence::repository: Serialized graph metadata for novo_grafo
-INFO blockchain_grpc::infrastructure::persistence::repository: Saved graph metadata to DB for novo_grafo
-INFO blockchain_grpc::infrastructure::persistence::repository: Updated in-memory cache for novo_grafo
-INFO blockchain_grpc::infrastructure::persistence::repository: Loading graph list from DB
-INFO blockchain_grpc::infrastructure::persistence::repository: Graph novo_grafo not in list, adding
-INFO blockchain_grpc::infrastructure::persistence::repository: Updated graph list in DB
-INFO blockchain_grpc::infrastructure::persistence::repository: Successfully saved graph novo_grafo
-INFO blockchain_grpc::application::services::blockchain_service: ✨ Graph 'novo_grafo' created successfully!
+INFO ledger_grpc::application::services::ledger_service: 📝 Creating graph 'novo_grafo'
+DEBUG ledger_grpc::infrastructure::persistence::repository: graph_exists: key graph:novo_grafo exists=false
+INFO ledger_grpc::infrastructure::persistence::repository: Starting save_graph for graph_id: novo_grafo
+INFO ledger_grpc::infrastructure::persistence::repository: Serialized graph metadata for novo_grafo
+INFO ledger_grpc::infrastructure::persistence::repository: Saved graph metadata to DB for novo_grafo
+INFO ledger_grpc::infrastructure::persistence::repository: Updated in-memory cache for novo_grafo
+INFO ledger_grpc::infrastructure::persistence::repository: Loading graph list from DB
+INFO ledger_grpc::infrastructure::persistence::repository: Graph novo_grafo not in list, adding
+INFO ledger_grpc::infrastructure::persistence::repository: Updated graph list in DB
+INFO ledger_grpc::infrastructure::persistence::repository: Successfully saved graph novo_grafo
+INFO ledger_grpc::application::services::ledger_service: ✨ Graph 'novo_grafo' created successfully!
 ```
 
 ### Logs em Tentativa de Criação Duplicada
 ```
-INFO blockchain_grpc::application::services::blockchain_service: 📝 Creating graph 'laboris'
-WARN blockchain_grpc::application::services::blockchain_service: ❌ Graph 'laboris' already exists
-DEBUG blockchain_grpc::infrastructure::persistence::repository: graph_exists: key graph:laboris exists=true
+INFO ledger_grpc::application::services::ledger_service: 📝 Creating graph 'laboris'
+WARN ledger_grpc::application::services::ledger_service: ❌ Graph 'laboris' already exists
+DEBUG ledger_grpc::infrastructure::persistence::repository: graph_exists: key graph:laboris exists=true
 ```
 
 ## Validação da Correção
@@ -90,7 +90,7 @@ DEBUG blockchain_grpc::infrastructure::persistence::repository: graph_exists: ke
 ### Comando para Teste
 ```bash
 # Limpar estado persistente (opcional)
-rm -rf ./data/blockchain
+rm -rf ./data/ledger
 
 # Executar com logs detalhados
 RUST_LOG=debug cargo run --release

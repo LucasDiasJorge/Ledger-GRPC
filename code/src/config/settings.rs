@@ -5,7 +5,9 @@ use std::fs;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Settings {
     pub server: ServerSettings,
-    pub blockchain: BlockchainSettings,
+    // Accepts the pre-rename "blockchain" key so existing config.json files keep loading
+    #[serde(alias = "blockchain")]
+    pub ledger: LedgerSettings,
     pub storage: StorageSettings,
 }
 
@@ -16,7 +18,7 @@ pub struct ServerSettings {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct BlockchainSettings {
+pub struct LedgerSettings {
     pub default_difficulty: usize,
     pub max_block_size: usize,
 }
@@ -33,12 +35,12 @@ impl Default for Settings {
                 host: "0.0.0.0".to_string(),
                 port: 50051,
             },
-            blockchain: BlockchainSettings {
+            ledger: LedgerSettings {
                 default_difficulty: 2,
                 max_block_size: 1024 * 1024, // 1MB
             },
             storage: StorageSettings {
-                data_dir: "./data/blockchain".to_string(),
+                data_dir: "./data/ledger".to_string(),
             },
         }
     }

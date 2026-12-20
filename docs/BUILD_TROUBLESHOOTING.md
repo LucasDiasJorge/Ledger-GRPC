@@ -198,7 +198,7 @@ tonic = { version = "0.11", default-features = false, features = ["transport", "
 
 3. **Build only the main server:**
 ```bash
-cargo build --bin blockchain-grpc  # Skip http_proxy
+cargo build --bin ledger-grpc  # Skip http_proxy
 ```
 
 ### Visual Studio Build Tools (Windows)
@@ -224,7 +224,7 @@ cargo build
 
 # Build specific components
 cargo build --lib                    # Library only
-cargo build --bin blockchain-grpc    # Main gRPC server
+cargo build --bin ledger-grpc    # Main gRPC server
 cargo build --bin http_proxy         # HTTP proxy (if Axum conflicts resolved)
 
 # Run tests

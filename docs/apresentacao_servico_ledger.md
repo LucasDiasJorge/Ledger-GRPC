@@ -1,4 +1,4 @@
-# Plataforma Blockchain Multi-Grafo — Visão Executiva
+# Plataforma de Ledger Multi-Grafo — Visão Executiva
 
 ## Por que este serviço importa
 - **Governança digital confiável**: múltiplos grafos especializados (Transações, Identidade, Ativos, Auditoria) criam camadas independentes de validação, reduzindo fraudes e erros de reconciliação.
@@ -13,7 +13,7 @@
 3. **Resiliência operacional**
    - Cache em memória (`Arc<RwLock<HashMap>>`) acelera leituras críticas enquanto o RocksDB garante durabilidade, mantendo SLAs mesmo durante picos de escrita.
 4. **Tempo de implementação reduzido**
-   - Arquitetura em camadas (Domain, Application, Infrastructure) e contratos protobuf claros (`proto/blockchain.proto`) evitam retrabalho e aceleram novas features.
+   - Arquitetura em camadas (Domain, Application, Infrastructure) e contratos protobuf claros (`proto/ledger.proto`) evitam retrabalho e aceleram novas features.
 5. **Observabilidade e auditoria**
    - Integração com `tracing` e logs estruturados facilita detectar incidentes e comprovar integridade perante órgãos reguladores.
 
@@ -35,4 +35,4 @@
 3. **Observabilidade avançada**: ativar `RUST_LOG=debug` e integrar `tracing` com o stack corporativo para métricas e alertas.
 4. **Roadmap de features**: avaliar inclusão de smart contracts leves ou novas estratégias de validação conforme feedback do piloto.
 
-Esta apresentação pode ser usada em comitês técnicos ou executivos para demonstrar, de forma objetiva, o valor estratégico do Blockchain-GRPC e orientar decisões de adoção.
+Esta apresentação pode ser usada em comitês técnicos ou executivos para demonstrar, de forma objetiva, o valor estratégico do Ledger-GRPC e orientar decisões de adoção.
