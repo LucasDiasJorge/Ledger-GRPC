@@ -2,6 +2,7 @@
 name = "ledger-grpc"
 version = "0.1.0"
 edition = "2021"
+license = "MIT"
 authors = ["Lucas Jorge"]
 description = "Multi-graph tamper-evident ledger with a gRPC interface"
 
